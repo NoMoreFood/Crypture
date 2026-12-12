@@ -277,7 +277,8 @@ namespace Crypture
             catch (Exception oError) when (oError is InvalidOperationException || oError is CryptographicException)
             {
                 HealthCheckFinding oInvalid = Finding("Emergency Recovery",
-                    "Configuration", "Crypture.exe.config", oItems);
+                    "Configuration", oStorage?.IsSqlServer == true ? oStorage.DisplayName : "Crypture.exe.config",
+                    oItems);
                 oInvalid.Add(HealthStatus.Error, oError.Message);
                 oReport.Findings.Add(oInvalid);
             }

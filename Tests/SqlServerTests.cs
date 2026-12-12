@@ -812,6 +812,41 @@ internal static partial class RegressionTests
                 oCertificateItem.ProtectionDisplay.Contains("Primary escrow"),
                 "Certificate escrow uses its verified SID and is named on the item");
             DatabaseOperations.DeleteItem(LoadItem(oCertificateItem.ItemId));
+
+            // A Vault with an incomplete escrow policy cannot inherit the file Vault's Windows scope.
+            SetRecoveryConfig(PrincipalProtection.LocalUserDescriptor, null);
+            using SqlConnection oPolicy = new SqlConnection(oStorage.ConnectionString);
+            oPolicy.Open();
+            using SqlCommand oClear = new SqlCommand("UPDATE [dbo].[CryptureVault] SET " +
+                "[EscrowCertificateUserId] = NULL, [EscrowLabel] = NULL WHERE [Id] = 1", oPolicy);
+            oClear.ExecuteNonQuery();
+            Item oDraft = new Item { Label = "Missing escrow", ItemType = "text" };
+            try
+            {
+                DatabaseOperations.SaveItem(oDraft, [3], [oPrimary]);
+                throw new Exception("The SQL Server item inherited file Vault recovery settings.");
+            }
+            catch (InvalidOperationException oError) when (oError.Message.Contains("escrow identity"))
+            {
+                Check(oStorage.Escrow == null, "Missing SQL Server escrow prevents applying file Vault recovery");
+            }
+            try
+            {
+                SqlServerItemOperations.Save(oStorage, oDraft, oEncrypted);
+                throw new Exception("The SQL Server procedure saved without a Vault escrow identity.");
+            }
+            catch (SqlException oError) when (oError.Number == 50027)
+            {
+                Check(oDraft.ItemId == 0, "The save transaction checks that the escrow policy still exists");
+            }
+            Check(!oContext.Items.Any(), "A missing escrow identity leaves the SQL Server Vault unchanged");
+            VaultHealthReport oHealth = VaultHealthCheck.Run(oStorage, true, false, CancellationToken.None);
+            Check(oHealth.Findings.Any(f => f.Severity == HealthStatus.Error && f.Identifier == oStorage.DisplayName &&
+                f.Kind == "Emergency Recovery"), "Health Check identifies the SQL Server Vault missing escrow");
+            using SqlCommand oRestore = SqlServerCertificateEnrollment.EscrowCommand(oPolicy, null,
+                oPrimary.UserId, oCertificateItem.Cipher.EscrowLabel);
+            oRestore.ExecuteNonQuery();
+            oStorage.RefreshEscrow();
         }
         finally { File.WriteAllBytes(sConfigPath, oOriginal); }
     }

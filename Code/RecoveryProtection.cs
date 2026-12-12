@@ -16,13 +16,14 @@ namespace Crypture
 
         internal static RecoveryPolicy ReadForStorage(IVaultStorage oStorage, bool bRefresh = false)
         {
-            if (oStorage is SqlServerVaultStorage oSqlServer)
-            {
-                SqlServerEscrowPolicy oEscrow = bRefresh ? oSqlServer.RefreshEscrow() : oSqlServer.Escrow;
-                if (oEscrow != null)
-                    return new RecoveryPolicy { Descriptor = oEscrow.Descriptor, Certificate = oEscrow.Certificate };
-            }
-            return Read();
+            if (oStorage is not SqlServerVaultStorage oSqlServer) return Read();
+
+            // File Vault defaults must never grant access to a SQL Server item.
+            SqlServerEscrowPolicy oEscrow = bRefresh ? oSqlServer.RefreshEscrow() : oSqlServer.Escrow;
+            if (oEscrow?.Certificate == null && String.IsNullOrWhiteSpace(oEscrow?.Descriptor))
+                throw new InvalidOperationException("The SQL Server Vault has no escrow identity. " +
+                    "Ask the Vault owner to designate one before saving.");
+            return new RecoveryPolicy { Descriptor = oEscrow.Descriptor, Certificate = oEscrow.Certificate };
         }
 
         internal static RecoveryPolicy Read()

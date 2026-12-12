@@ -106,6 +106,8 @@ BEGIN
         -- Hold a shared policy lock so unrelated items can save while escrow changes wait.
         SELECT @escrowUserId = [EscrowCertificateUserId], @escrowDescriptor = [EscrowDescriptor]
         FROM [dbo].[CryptureVault] WITH (HOLDLOCK) WHERE [Id] = 1;
+        IF @escrowUserId IS NULL AND @escrowDescriptor IS NULL
+            THROW 50027, 'The SQL Server Vault has no escrow identity. Ask the Vault owner to designate one.', 1;
         IF @escrowUserId IS NOT NULL AND (@cipherParams NOT IN (3, 4) OR NOT EXISTS (
             SELECT 1 FROM @recipients WHERE [UserId] = @escrowUserId))
             THROW 50023, 'Include the Vault escrow certificate in the saved recipients.', 1;
