@@ -440,10 +440,11 @@ internal static partial class RegressionTests
                     ((TextBox)oEditor.FindName("oItemData")).Text = "Updated content";
                     if (bUnmarked)
                     {
-                        void Review(MessageBoxResult oChoice) => oEditor.Dispatcher.BeginInvoke(
-                            DispatcherPriority.ApplicationIdle, new Action(() =>
+                        void Review(MessageBoxResult oChoice, bool bLock = false) =>
+                            oEditor.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
                         {
                             Popup oPopup = Application.Current.Windows.OfType<Popup>().Single();
+                            if (bLock) oEditor.ConcealSecrets();
                             PopupButtons(oPopup).Single(b => (MessageBoxResult)b.Tag == oChoice)
                                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                         }));
@@ -451,6 +452,18 @@ internal static partial class RegressionTests
                         oEditor.oSaveItemButton_Click(null, null);
                         Check(!oEditor.bCompleted && LoadItem(nId).ModifiedDate == oEditor.ThisItem.ModifiedDate,
                             "Declining recipient review preserves the existing item and its draft");
+
+                        // A clean item can lock during review, clearing the text that was about to be saved.
+                        oEditor.bHasChanges = false;
+                        Review(MessageBoxResult.Yes, true);
+                        oEditor.oSaveItemButton_Click(null, null);
+                        Check(!oEditor.bBusy && !oEditor.bCompleted &&
+                            ((TextBox)oEditor.FindName("oItemData")).Text.Length == 0 &&
+                            LoadItem(nId).ModifiedDate == oEditor.ThisItem.ModifiedDate,
+                            "Confirming recipients after a session lock does not save cleared content");
+                        ((Button)oEditor.FindName("oRevealButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        oEditor.SetEditingControls(true);
+                        ((TextBox)oEditor.FindName("oItemData")).Text = "Updated content";
                         User oRemoved = oEditor.UserListSelected.Single(u => u.UserId == oOther.UserId);
                         oEditor.UserListSelected.Remove(oRemoved);
                         Review(MessageBoxResult.Yes);

@@ -120,7 +120,8 @@ internal static partial class RegressionTests
                     oChild.oGenerateButton_Click(null, null);
                     sInserted = ((TextBox)oChild.FindName("oGeneratedPassword")).Text;
                     App.ConcealOpenSecrets();
-                    Check(oContent.Text == "Saved prefix: " && oShield.Visibility == Visibility.Visible,
+                    Check(oContent.Text == "Saved prefix: " && oShield.Visibility == Visibility.Visible &&
+                        !oReveal.IsEnabled,
                         "Concealment preserves the editor while its password generator is open");
                     ((Button)oChild.FindName("oRevealButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     if (bInsert)
@@ -134,7 +135,7 @@ internal static partial class RegressionTests
                 ((RibbonButton)oEditor.FindName("oGeneratePasswordButton"))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if (oFailure != null) throw oFailure;
-                Check(!oEditor.bBusy && oShield.Visibility == Visibility.Visible &&
+                Check(!oEditor.bBusy && oShield.Visibility == Visibility.Visible && oReveal.IsEnabled &&
                     (bInsert ? oEditor.bHasChanges && oContent.Text == "Saved prefix: " + sInserted
                         : !oEditor.bHasChanges && oContent.Text.Length == 0),
                     bInsert ? "A generated password remains an editable draft behind the privacy shield"

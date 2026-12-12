@@ -85,6 +85,22 @@ internal static partial class RegressionTests
                 Utilities.GetRichText(oReopened) == "Formatted secret" &&
                 oWeight is FontWeight nWeight && nWeight == FontWeights.Bold,
                 "A rich text Vault item reopens with its content and formatting");
+
+            // The session can lock while the modal conversion prompt is waiting for a response.
+            oSaved.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                Popup oPopup = Application.Current.Windows.OfType<Popup>().Single();
+                oSaved.ConcealSecrets();
+                PopupButtons(oPopup).Single(b => (MessageBoxResult)b.Tag == MessageBoxResult.Yes)
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }));
+            ((ComboBox)oSaved.FindName("oItemTypeSelector")).SelectedIndex = 0;
+            ((Button)oSaved.FindName("oRevealButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            TextBox oPlain = (TextBox)oSaved.FindName("oItemData");
+            Check(oSaved.ThisItem.ItemType == "richtext" && !oPlain.IsEnabled && oPlain.Text.Length == 0 &&
+                !oReopened.IsEnabled && Utilities.GetRichText(oReopened).Length == 0 &&
+                ((RibbonButton)oSaved.FindName("oLoadItemButton")).IsEnabled,
+                "Confirming a conversion after a session lock cannot restore the decrypted text");
         }
         finally
         {
@@ -93,7 +109,11 @@ internal static partial class RegressionTests
                 oDraft.bHasChanges = false;
                 oDraft.Close();
             }
-            oSaved?.Close();
+            if (oSaved != null)
+            {
+                oSaved.bHasChanges = false;
+                oSaved.Close();
+            }
             CryptureEntities.ConnectionString = sPreviousConnection;
             SynchronizationContext.SetSynchronizationContext(oPreviousContext);
         }

@@ -376,6 +376,9 @@ namespace Crypture
                     "Keep these recipients? Choose No to edit the sharing list.", "Review Certificate Recipients",
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
+
+            // A session lock can clear the editor while the confirmation dialog is open.
+            if (!bEditing) return;
             bool bSaved = false;
             SetBusy(true, "Encrypting and saving...");
             try
@@ -642,6 +645,7 @@ namespace Crypture
         {
             bBusy = bEnabled;
             bool bConcealed = oPrivacyShield.Visibility == Visibility.Visible;
+            oRevealButton.IsEnabled = !bEnabled;
             ribbon.IsEnabled = !bEnabled && !bConcealed;
             oEditorPanels.IsEnabled = !bEnabled && !bConcealed;
             Cursor = bEnabled ? Cursors.Wait : null;
@@ -657,6 +661,7 @@ namespace Crypture
                 else if (bConcealed) oPrivacyMessage.Text = bEditing
                     ? "This editor is concealed. Unsaved edits remain here. Choose Reveal to continue."
                     : "This item is locked. Choose Reveal to return to the editor.";
+                if (bConcealed) oRevealButton.Focus();
             }
         }
 
@@ -1017,12 +1022,13 @@ namespace Crypture
 
         private void oRevealButton_Click(object sender, RoutedEventArgs e)
         {
+            if (bBusy) return;
             oEditorPanels.Visibility = Visibility.Visible;
             oPrivacyShield.Visibility = Visibility.Collapsed;
-            ribbon.IsEnabled = !bBusy;
-            oEditorPanels.IsEnabled = !bBusy;
+            ribbon.IsEnabled = true;
+            oEditorPanels.IsEnabled = true;
             if (bEditing && bHasChanges) oItemStatus.Text = "Unsaved edits restored. Encrypt & Save to keep them.";
-            else if (!bBusy) SetEditingControls(bEditing);
+            else SetEditingControls(bEditing);
             if (bEditing && ThisItem.ItemType == "richtext") oRichItemData.Focus();
             else if (bEditing) oItemData.Focus();
             else oLoadItemButton.Focus();
@@ -1059,6 +1065,9 @@ namespace Crypture
                     bLoading = false;
                     return;
                 }
+
+                // Discard the snapshot if the item was locked during confirmation.
+                if (!bEditing) return;
                 oItemData.Text = sText;
                 oRichItemData.Document.Blocks.Clear();
             }
