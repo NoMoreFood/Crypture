@@ -321,17 +321,23 @@ try
                 } else { Get-Content -LiteralPath (Join-Path $packageDirectory $license.'#text') -Raw }))
             }
         }
+
+        # Match the SDK's resolved runtime packs even when a newer SDK has populated the NuGet cache.
+        $downloads = $assets.project.frameworks.PSObject.Properties.Value.downloadDependencies
         foreach ($runtime in @('microsoft.netcore.app.runtime', 'microsoft.windowsdesktop.app.runtime'))
         {
-            $runtimeDirectory = Join-Path $packageRoot "$runtime.$runtimeId"
-            $runtimePackage = Get-ChildItem -LiteralPath $runtimeDirectory -Directory |
-                Where-Object { $_.Name -match '^10\.0\.\d+$' } |
-                Sort-Object { [version] $_.Name } -Descending | Select-Object -First 1
-            if (!$runtimePackage) { throw "The .NET 10 runtime package was not restored: $runtimeDirectory" }
-            foreach ($file in Get-ChildItem -LiteralPath $runtimePackage.FullName -File |
+            $runtimeName = "$runtime.$runtimeId"
+            $dependency = $downloads | Where-Object { $_.name -eq $runtimeName }
+            if (!$dependency -or $dependency.version -notmatch '^\[([^,\]]+)(?:,\s*\1)?\]$')
+            {
+                throw "Restore did not specify an exact version of $runtimeName."
+            }
+            $runtimeVersion = $Matches[1]
+            $runtimeDirectory = Join-Path $packageRoot "$runtimeName\$runtimeVersion"
+            foreach ($file in Get-ChildItem -LiteralPath $runtimeDirectory -File |
                 Where-Object { $_.Name -match 'LICENSE|NOTICE' })
             {
-                $texts.Add("$runtime $($runtimePackage.Name)`r`n" + (Get-Content -LiteralPath $file.FullName -Raw))
+                $texts.Add("$runtime $runtimeVersion`r`n" + (Get-Content -LiteralPath $file.FullName -Raw))
             }
         }
         [IO.File]::WriteAllText($notices, ($texts -join "`r`n`r`n"), [Text.UTF8Encoding]::new($false))

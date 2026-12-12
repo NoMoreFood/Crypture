@@ -68,6 +68,20 @@ try
             {
                 $arch = $runtime.Substring(4)
                 if (!$archive.GetEntry("$arch/Crypture.exe")) { throw "$name lacks the $arch executable." }
+                if ($name -ne $archives[1]) { continue }
+
+                # Check the embedded notice headings without loading a cross-architecture assembly.
+                $reader = [IO.StreamReader]::new($archive.GetEntry("$arch/Crypture.runtimeconfig.json").Open())
+                try { $frameworks = ($reader.ReadToEnd() | ConvertFrom-Json).runtimeOptions.includedFrameworks }
+                finally { $reader.Dispose() }
+                $reader = [IO.StreamReader]::new($archive.GetEntry("$arch/Crypture.dll").Open())
+                try { $assembly = $reader.ReadToEnd() }
+                finally { $reader.Dispose() }
+                foreach ($framework in $frameworks)
+                {
+                    $heading = "$($framework.name.ToLowerInvariant()).runtime $($framework.version)"
+                    if (!$assembly.Contains("$heading`r`n")) { throw "$arch lacks notices for $heading." }
+                }
             }
         }
         finally { $archive.Dispose() }
