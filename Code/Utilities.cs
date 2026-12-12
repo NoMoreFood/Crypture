@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Buffers;
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Linq;
 using System.Collections;
@@ -198,12 +199,21 @@ namespace Crypture
 
         private static void Decompress(byte[] oInputArray, Stream oOutputStream)
         {
-            using (MemoryStream oInputStream = new MemoryStream(oInputArray))
-            using (GZipStream oZipStream = new GZipStream(oInputStream, CompressionMode.Decompress))
-                CopyFileContent(oZipStream, oOutputStream, "The expanded file exceeds the 64 MB limit.");
+            // Empty files can be stored without a gzip member.
+            if (oInputArray.Length == 0) return;
+
+            // GZipStream can return partial content at EOF. Check the size trailer of the single saved member.
+            const int MinimumGzipBytes = 20;
+            const string InvalidFile = "The compressed attachment is incomplete or damaged.";
+            if (oInputArray.Length < MinimumGzipBytes) throw new InvalidDataException(InvalidFile);
+            using MemoryStream oInputStream = new MemoryStream(oInputArray);
+            using GZipStream oZipStream = new GZipStream(oInputStream, CompressionMode.Decompress);
+            int nSize = CopyFileContent(oZipStream, oOutputStream, "The expanded file exceeds the 64 MB limit.");
+            if (nSize != BinaryPrimitives.ReadUInt32LittleEndian(oInputArray.AsSpan(^sizeof(uint))))
+                throw new InvalidDataException(InvalidFile);
         }
 
-        private static void CopyFileContent(Stream oInputStream, Stream oOutputStream, string sSizeError)
+        private static int CopyFileContent(Stream oInputStream, Stream oOutputStream, string sSizeError)
         {
             // Bound expanded content while keeping plaintext transfer buffers short-lived.
             byte[] oBuffer = ArrayPool<byte>.Shared.Rent(81920);
@@ -217,6 +227,7 @@ namespace Crypture
                     if (nTotal > MaxItemSize) throw new InvalidDataException(sSizeError);
                     oOutputStream.Write(oBuffer, 0, nRead);
                 }
+                return nTotal;
             }
             finally
             {

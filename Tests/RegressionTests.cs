@@ -524,6 +524,15 @@ internal static partial class RegressionTests
         Reject(() => Utilities.DecompressToFile(new byte[] { 1, 2, 3, 4 }, sExistingFile),
             "Reject a damaged download before replacing the destination");
         Check(File.ReadAllBytes(sExistingFile).SequenceEqual(oInput), "A damaged download preserves the destination");
+        byte[] oCompressedFile = Utilities.Compress(oInput);
+        foreach (int nLength in new[] { oCompressedFile.Length / 2, oCompressedFile.Length - 1 })
+        {
+            Reject(() => Utilities.DecompressToFile(oCompressedFile[..nLength], sExistingFile),
+                "Reject an incomplete attachment at byte " + nLength);
+            Check(File.ReadAllBytes(sExistingFile).SequenceEqual(oInput) &&
+                !Directory.EnumerateFiles(sDirectory, ".crypture-*.tmp").Any(),
+                "A truncated attachment preserves the destination and removes staged plaintext");
+        }
         byte[] oReplacement = RandomNumberGenerator.GetBytes(257 * 1024);
         Utilities.DecompressToFile(Utilities.Compress(oReplacement), sExistingFile);
         Check(File.ReadAllBytes(sExistingFile).SequenceEqual(oReplacement),
