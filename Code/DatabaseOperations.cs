@@ -28,12 +28,14 @@ namespace Crypture
             }
             using CryptureEntities oContent = new CryptureEntities();
 
-            // Hold the SQLite writer lock while checking the displayed revision and deleting it.
+            // Each save creates a fresh vector even when two writers record the same timestamp.
             using var oTransaction = oContent.Database.BeginTransaction();
-            Item oStored = oContent.Items.Find(oItem.ItemId);
-            if (oStored == null || oStored.ModifiedDate != oItem.ModifiedDate)
+            var oStored = oContent.Items.Where(i => i.ItemId == oItem.ItemId)
+                .Select(i => new { Item = i, i.Cipher.CipherVector }).SingleOrDefault();
+            if (oStored == null || oStored.Item.ModifiedDate != oItem.ModifiedDate ||
+                !oStored.CipherVector.AsSpan().SequenceEqual(oItem.Cipher?.CipherVector))
                 throw new InvalidOperationException(ChangedBeforeRemoval);
-            oContent.Items.Remove(oStored);
+            oContent.Items.Remove(oStored.Item);
             oContent.SaveChanges();
             oTransaction.Commit();
         }

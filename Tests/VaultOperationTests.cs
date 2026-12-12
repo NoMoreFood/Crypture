@@ -319,12 +319,21 @@ internal static partial class RegressionTests
 
             // A stale deletion must not remove another process's committed revision.
             CryptureEntities.Storage = oStorageB;
-            Item oStale = LoadItem(1);
+            Item oStale = ItemBrowser.ReadVaultDataAsync(oStorageB, default).GetAwaiter().GetResult().Items.Single();
             User oRecipient;
             using (CryptureEntities oContent = new CryptureEntities()) oRecipient = oContent.Users.Single();
             DatabaseOperations.SaveItem(LoadItem(1), Encoding.Unicode.GetBytes("New revision"),
                 new[] { oRecipient });
             Reject(() => DatabaseOperations.DeleteItem(oStale), "SQLite rejects a stale item deletion");
+
+            // Different writers can stamp two revisions with the same time.
+            using (CryptureEntities oContent = new CryptureEntities())
+            {
+                oContent.Items.Single().ModifiedDate = oStale.ModifiedDate;
+                oContent.SaveChanges();
+            }
+            Reject(() => DatabaseOperations.DeleteItem(oStale),
+                "A matching timestamp alone cannot delete a newer SQLite revision");
             Item oCurrent = LoadItem(1);
             Check(Encoding.Unicode.GetString(ItemCryptography.Decrypt(oCurrent, oCurrent.Instances.Single(), oCert))
                 == "New revision", "A rejected SQLite deletion preserves the newer encrypted content");
@@ -347,7 +356,8 @@ internal static partial class RegressionTests
                     "UPDATE Item SET ModifiedDate = '2020-04-05 12:13:14.123' WHERE ItemId = 1", oConnection);
                 oCommand.ExecuteNonQuery();
             }
-            DatabaseOperations.DeleteItem(LoadItem(1));
+            DatabaseOperations.DeleteItem(ItemBrowser.ReadVaultDataAsync(oStorageA, default)
+                .GetAwaiter().GetResult().Items.Single());
             using (CryptureEntities oContent = new CryptureEntities())
                 Check(!oContent.Items.Any(), "SQLite revision checks accept released timestamp encodings");
         }

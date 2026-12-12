@@ -119,9 +119,16 @@ internal static partial class RegressionTests
                 "Eight simultaneous edits produce one committed winner and seven explicit stale-edit rejections");
             ValidateConcurrentItem(LoadItem(nShared), oCert, oOtherCert);
             oCounts = RunConcurrentClients(sRoot, "delete", new[] { "delete", "resave" });
+            Check(oCounts["deletes"] + oCounts["writes"] == 1 && oCounts["conflicts"] == 1,
+                "A competing save and deletion accept exactly one change to the displayed revision");
+            if (oCounts["writes"] == 1)
+            {
+                Item oWinner = LoadItem(nShared);
+                ValidateConcurrentItem(oWinner, oCert, oOtherCert);
+                DatabaseOperations.DeleteItem(oWinner);
+            }
             using (CryptureEntities oContext = new())
-                Check(oCounts["deletes"] == 1 && oCounts["writes"] + oCounts["conflicts"] == 1 &&
-                    !oContext.Items.Any(i => i.ItemId == nShared) &&
+                Check(!oContext.Items.Any(i => i.ItemId == nShared) &&
                     !oContext.Ciphers.Any(i => i.ItemId == nShared) &&
                     !oContext.Instances.Any(i => i.ItemId == nShared),
                     "Competing save and deletion never resurrect the item or leave encrypted orphan records");
@@ -517,10 +524,16 @@ internal static partial class RegressionTests
             else if (sRole == "delete")
             {
                 File.WriteAllText(Path.Combine(sSignals, "attempt"), "");
-                using CryptureEntities oContext = new();
-                oContext.Items.Remove(oContext.Items.Find(oOriginal.ItemId));
-                oContext.SaveChanges();
-                oCounts["deletes"]++;
+                try
+                {
+                    DatabaseOperations.DeleteItem(oOriginal);
+                    oCounts["deletes"]++;
+                }
+                catch (InvalidOperationException oError) when (
+                    oError.Message == DatabaseOperations.ChangedBeforeRemoval)
+                {
+                    oCounts["conflicts"]++;
+                }
             }
             else if (sRole == "remove-recipient")
             {

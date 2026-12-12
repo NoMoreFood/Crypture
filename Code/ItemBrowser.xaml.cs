@@ -407,6 +407,7 @@ namespace Crypture
                     var oProtection = await oContent.Ciphers.Select(c => new
                     {
                         c.ItemId, c.CipherParams, c.ProtectionDescriptor,
+                        CipherVector = oStorage.IsSqlServer ? null : c.CipherVector,
                         EscrowLabel = oStorage.IsSqlServer ? c.EscrowLabel : null
                     }).ToDictionaryAsync(c => c.ItemId, oCancellation).ConfigureAwait(false);
                     foreach (Item oItem in oItems)
@@ -419,7 +420,8 @@ namespace Crypture
                         if (!oProtection.TryGetValue(oItem.ItemId, out var oPolicy)) continue;
                         oItem.Cipher = new Cipher
                         {
-                            CipherParams = oPolicy.CipherParams, ProtectionDescriptor = oPolicy.ProtectionDescriptor,
+                            CipherParams = oPolicy.CipherParams, CipherVector = oPolicy.CipherVector,
+                            ProtectionDescriptor = oPolicy.ProtectionDescriptor,
                             EscrowLabel = oPolicy.EscrowLabel
                         };
                     }
