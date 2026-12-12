@@ -32,6 +32,8 @@ namespace Crypture
             InitializeComponent();
             Utilities.EnableClipboardTimeout(oSecretInput);
             Utilities.EnableClipboardTimeout(oImportInput);
+            Utilities.EnableClipboardTimeout(oIssuer);
+            Utilities.EnableClipboardTimeout(oAccount);
             oTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
             {
                 Interval = TimeSpan.FromMilliseconds(CodeRefreshIntervalMilliseconds)
@@ -62,6 +64,9 @@ namespace Crypture
 
         private TotpSecret ReadSecret()
         {
+            // A pending replacement must not silently save or copy the previous setup.
+            if (!String.IsNullOrWhiteSpace(oImportInput.Text))
+                throw new InvalidOperationException("Choose Import to apply the setup or clear the import field.");
             ApplyDefaults();
             if (!Int32.TryParse(oPeriod.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int nPeriod))
                 throw new InvalidOperationException("Enter a whole number for the rotation period.");

@@ -45,12 +45,13 @@
                     <Label Content="Import Setup _Link or Base32 Secret:" Target="{Binding ElementName=oImportInput}"
                         Style="{StaticResource Crypture.GlyphLabel}" Tag="&#xE8A7;" />
                     <DockPanel Margin="0,0,0,10">
-                        <Button DockPanel.Dock="Right" Content="_Import" Padding="10,3" Margin="6,0,0,0"
-                            IsDefault="{Binding IsKeyboardFocusWithin, ElementName=oImportInput}"
-                            Click="oImport_Click" />
+                        <Button x:Name="oImport" DockPanel.Dock="Right" Content="_Import"
+                            Padding="10,3" Margin="6,0,0,0" Click="oImport_Click"
+                            IsDefault="{Binding IsKeyboardFocusWithin, ElementName=oImportInput}" />
                         <TextBox x:Name="oImportInput" MinHeight="28" Padding="5,3"
                             MaxLength="{x:Static local:TotpSecret.MaximumSetupLinkCharacters}"
-                            IsUndoEnabled="False" AutomationProperties.Name="TOTP Setup Link or Base32 Secret"
+                            IsUndoEnabled="False" TextChanged="oOptionsChanged"
+                            AutomationProperties.Name="TOTP Setup Link or Base32 Secret"
                             ToolTip="Paste an otpauth://totp/ setup link or the service's Base32 secret." />
                     </DockPanel>
                     <WrapPanel Margin="0,0,0,4">

@@ -10,6 +10,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Ribbon;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Xml.Linq;
 using Crypture;
 
@@ -153,6 +155,29 @@ internal static partial class RegressionTests
                 Check(oValue.Algorithm == "SHA1" && oValue.Digits == 6 && oValue.Period == 30 &&
                     oValue.Issuer == "" && oValue.Account == "Imported",
                     "Imported links retain protocol defaults even when application defaults differ");
+
+            // An entered replacement is an unsaved edit until the user imports it or clears the field.
+            oEditor.bHasChanges = false;
+            oPanel.oImportInput.Text = "otpauth://totp/Example:alice?secret=" + RfcTotpSecret;
+            Check(oEditor.bHasChanges && !oPanel.oCopyCode.IsEnabled && !oPanel.oCopySetup.IsEnabled,
+                "A pending TOTP replacement preserves the draft and disables copying the previous setup");
+            Reject(() => oPanel.ReadUri(), "A pending import prevents saving the previous authenticator");
+            oPanel.oImport.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using (TotpSecret oValue = TotpSecret.Parse(oPanel.ReadUri()))
+                Check(oPanel.oImportInput.Text.Length == 0 && oPanel.oCopyCode.IsEnabled &&
+                    oValue.Issuer == "Example" && oValue.Account == "alice",
+                    "Import applies the replacement authenticator before copying or saving");
+
+            // A one-bit QR image of the same setup must import with identical protocol settings.
+            byte[] oPixels = Convert.FromBase64String(
+                "//////+A//////+A//////+A//////+A8BvHLAeA99ILnfeA9Fj8hReA9FLP9ReA9F1lTReA99WL3feA8BVVVAeA" +
+                "//9WF/+A8EFewq+A/ruDD4eA+dplcw+A/bjWGw+A+9qpwj+A8WlHKJeA8dGpnM+A+rNHFp+A8A9P03+A+uPHLeeA" +
+                "/FZP9s+A8CL8g9+A+dbWSy+A9OVHBeeA9A3leW+A9WtHO0eA9plP0GeA//OhNzeA8BYDBS+A99jWB1+A9FRP0G+A" +
+                "9FchEj+A9FWhCa+A99NtPp+A8BHGZ6+A//////+A//////+A//////+A//////+A");
+            BitmapSource oQr = BitmapSource.Create(41, 41, 96, 96, PixelFormats.BlackWhite, null, oPixels, 6);
+            using (TotpSecret oValue = TotpPanel.ReadQrImage(oQr))
+                Check(oValue.ToUri() == oPanel.ReadUri(), "QR and setup link imports produce the same authenticator");
+
             // Import stored setup links through the same panel that saved the user's labels.
             foreach ((string sIssuer, string sAccount) in new[]
             {
