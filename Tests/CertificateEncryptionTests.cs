@@ -1038,6 +1038,17 @@ internal static partial class RegressionTests
             Tamper("UPDATE [User] SET [Certificate] = @certificate WHERE [UserId] = @user",
                 ("@certificate", oIntruderCert.RawData), ("@user", oOtherUser.UserId));
             Reject(() => Decrypt(), "Reject an item whose recipient certificate was substituted");
+
+            // A stale editor must not publish keys for a certificate no longer stored at that ID.
+            Reject(() => DatabaseOperations.SaveItem(new Item { Label = "Draft", ItemType = "text" },
+                oSecret, [oUser, oOtherUser]), "Reject a save after a recipient ID changes certificates");
+            Reject(() => DatabaseOperations.RemoveCertificate(oOtherUser),
+                "Reject removal when the displayed certificate has changed");
+            using CryptureEntities oCheck = new CryptureEntities();
+            Check(!oCheck.Items.Any(i => i.Label == "Draft"),
+                "A stale certificate selection leaves no unreadable item");
+            Check(oCheck.Instances.Any(i => i.ItemId == nItemId && i.UserId == oOtherUser.UserId),
+                "A stale removal leaves the replacement certificate and its recipient entry intact");
         }
         finally
         {

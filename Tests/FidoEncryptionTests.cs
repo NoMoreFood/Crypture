@@ -124,7 +124,7 @@ internal static partial class RegressionTests
             Check(oStored.Instances.Count == 1 && ItemCryptography.Decrypt(oStored).SequenceEqual(oPlain) &&
                 ItemCryptography.Decrypt(oStored, oStored.Instances.Single(), oCert).SequenceEqual(oPlain),
                 "The save boundary enforces both configured FIDO2 recovery paths");
-            Reject(() => DatabaseOperations.RemoveCertificate(oStored.Instances.Single().UserId),
+            Reject(() => DatabaseOperations.RemoveCertificate(oStored.Instances.Single().User),
                 "Required FIDO2 recovery certificate cannot be removed");
             oHealth = VaultHealthCheck.Run(sPath, true, false, CancellationToken.None);
             Check(!oHealth.Findings.Any(f => f.Severity == HealthStatus.Error || f.Kind == "Emergency Recovery"),
@@ -139,7 +139,7 @@ internal static partial class RegressionTests
                 ItemCryptography.Decrypt(oBackup).SequenceEqual(oPlain),
                 "Vault backup retains both FIDO2 key protection and saved recovery access");
             CryptureEntities.DatabasePath = sPath;
-            DatabaseOperations.RemoveCertificate(oStored.Instances.Single().UserId);
+            DatabaseOperations.RemoveCertificate(oStored.Instances.Single().User);
             oStored = LoadItem(nId);
             Check(oStored.Instances.Count == 0 &&
                 ItemCryptography.Decrypt(oStored, oFidoKey: oAccess).SequenceEqual(oPlain),

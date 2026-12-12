@@ -126,14 +126,14 @@ internal static partial class RegressionTests
                 "SQL Server connections use the Windows user's password generator preferences");
             VaultHealthReport oReport = VaultHealthCheck.Run(oStorage, false, false, CancellationToken.None);
             Check(oReport.ItemCount == 1, "SQL Server health check reads the Vault");
-            Reject(() => DatabaseOperations.RemoveCertificate(oUsers[1].UserId),
+            Reject(() => DatabaseOperations.RemoveCertificate(oUsers[1]),
                 "SQL Server blocks removal of a certificate still used by an item");
             DatabaseOperations.SaveItem(LoadItem(nItemId),
                 Encoding.UTF8.GetBytes("remaining recipient"), new[] { oUsers[0] });
-            DatabaseOperations.RemoveCertificate(oUsers[1].UserId);
+            DatabaseOperations.RemoveCertificate(oUsers[1]);
             Check(LoadItem(nItemId).Instances.Count == 1,
                 "SQL Server removes an alternate certificate recipient");
-            Reject(() => DatabaseOperations.RemoveCertificate(oUsers[0].UserId),
+            Reject(() => DatabaseOperations.RemoveCertificate(oUsers[0]),
                 "SQL Server blocks deletion of the last recipient");
             oStorage.BackupAsync(sBackup, CancellationToken.None).GetAwaiter().GetResult();
             Check(File.Exists(sBackup) && new FileInfo(sBackup).Length > 0,

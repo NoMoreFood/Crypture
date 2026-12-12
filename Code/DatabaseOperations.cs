@@ -18,6 +18,8 @@ namespace Crypture
             "Your edits have been kept open. Copy them before reopening the item.";
         internal const string ChangedBeforeRemoval = "This item changed or was removed by another user. " +
             "Refresh the list before removing it.";
+        internal const string RecipientChanged = "A recipient certificate changed or was removed. " +
+            "Copy your edits before reopening the item to review the recipients.";
 
         internal static void DeleteItem(Item oItem)
         {
@@ -49,8 +51,10 @@ namespace Crypture
                     "SQL Server Vaults require Windows or certificate recipients.");
             ContentEncryptionSuite nContentSuite = ItemCryptography.ReadContentEncryptionSuite();
             RecoveryPolicy oRecovery = RecoveryPolicy.ReadForStorage(oStorage, true);
-            List<User> oUsers = sProtectionDescriptor == null
-                ? (oRecipients ?? Enumerable.Empty<User>()).ToList() : new List<User>();
+
+            // Deduplicate enrolled recipients before adding a recovery certificate with no assigned ID.
+            List<User> oUsers = sProtectionDescriptor == null && oRecipients != null
+                ? oRecipients.DistinctBy(u => u.UserId).ToList() : [];
             User oRecoveryUser = null, oRecoveryOnly = null;
 
             // Prepare all recipient and recovery envelopes before taking the Vault's write lock.
@@ -60,22 +64,23 @@ namespace Crypture
                     if (!CertificateOperations.CheckCertificateStatus(oCert))
                         throw new InvalidOperationException("The emergency recovery certificate is not valid for " +
                             "encryption. Check its expiry, trust, and certificate validation settings.");
-                using CryptureEntities oDirectory = new CryptureEntities(oStorage);
-                IQueryable<User> oDirectoryUsers = oStorage.IsSqlServer
-                    ? oDirectory.Users.Where(u => u.IsEscrow) : oDirectory.Users;
-                oRecoveryUser = oDirectoryUsers.FirstOrDefault(u => u.Certificate == oRecovery.Certificate);
-                if (oRecoveryUser == null && oStorage.IsSqlServer)
-                    throw new InvalidOperationException("The SQL Server recovery certificate must be " +
-                        "enrolled by the Vault owner and designated as escrow for its verified " +
-                        "Active Directory identity before saving.");
-                oRecoveryUser ??= new User { Certificate = oRecovery.Certificate };
+                if (oStorage.IsSqlServer)
+                {
+                    using CryptureEntities oDirectory = new CryptureEntities(oStorage);
+                    oRecoveryUser = oDirectory.Users.FirstOrDefault(u =>
+                        u.IsEscrow && u.Certificate == oRecovery.Certificate) ??
+                        throw new InvalidOperationException("The SQL Server recovery certificate must be " +
+                            "enrolled by the Vault owner and designated as escrow for its verified " +
+                            "Active Directory identity before saving.");
+                }
+                else oRecoveryUser = new User { Certificate = oRecovery.Certificate };
                 if (oUsers.RemoveAll(u => u.Certificate.SequenceEqual(oRecovery.Certificate)) == 0)
                     oRecoveryOnly = oRecoveryUser;
-                oUsers.Add(oRecoveryUser);
             }
             Item oEncrypted = new Item { Label = oItem.Label, ItemType = oItem.ItemType };
-            ItemCryptography.Encrypt(oEncrypted, oPlainText, oUsers,
-                sProtectionDescriptor, oRecovery.Descriptor, nContentSuite, oFidoKey, oRecoveryOnly);
+            ItemCryptography.Encrypt(oEncrypted, oPlainText,
+                oRecoveryUser == null ? oUsers : oUsers.Append(oRecoveryUser), sProtectionDescriptor,
+                oRecovery.Descriptor, nContentSuite, oFidoKey, oRecoveryOnly);
             if (oStorage is SqlServerVaultStorage oSqlServer)
             {
                 // SQL Server saves encrypted rows through a recipient-checked procedure.
@@ -85,6 +90,17 @@ namespace Crypture
             using (CryptureEntities oContent = new CryptureEntities(oStorage))
             using (var oTransaction = oContent.Database.BeginTransaction())
             {
+                // A restored Vault can assign a different certificate to a recipient ID from an open editor.
+                if (oUsers.Count != 0)
+                {
+                    long[] oIds = oUsers.Select(u => u.UserId).ToArray();
+                    var oCertificates = oContent.Users.Where(u => oIds.Contains(u.UserId))
+                        .Select(u => new { u.UserId, u.Certificate }).ToDictionary(u => u.UserId, u => u.Certificate);
+                    if (oUsers.Any(u => !oCertificates.TryGetValue(u.UserId, out byte[] oData) ||
+                        !oData.AsSpan().SequenceEqual(u.Certificate)))
+                        throw new InvalidOperationException(RecipientChanged);
+                }
+
                 // Resolve the recovery row atomically; its signature binds the certificate, not the row ID.
                 if (oRecoveryUser != null)
                 {
@@ -95,8 +111,7 @@ namespace Crypture
                         oContent.Users.Add(oStoredRecovery);
                         oContent.SaveChanges();
                     }
-                    foreach (Instance oInstance in oEncrypted.Instances.Where(i => i.User == oRecoveryUser))
-                        oInstance.UserId = oStoredRecovery.UserId;
+                    oEncrypted.Instances.Single(i => i.User == oRecoveryUser).UserId = oStoredRecovery.UserId;
                 }
                 Item oStored = null;
                 if (oItem.ItemId != 0)
@@ -151,15 +166,18 @@ namespace Crypture
             }
         }
 
-        internal static void RemoveCertificate(long nUserId)
+        internal static void RemoveCertificate(User oSelected)
         {
             RecoveryPolicy oRecovery = RecoveryPolicy.ReadForStorage(CryptureEntities.Storage);
             using CryptureEntities oContent = new CryptureEntities();
 
             // SQL Server checks remaining recipients in its own procedure; SQLite holds the writer lock here.
             using var oTransaction = CryptureEntities.Storage.IsSqlServer ? null : oContent.Database.BeginTransaction();
+            long nUserId = oSelected.UserId;
             User oUser = oContent.Users.Find(nUserId);
             if (oUser == null) return;
+            if (!oUser.Certificate.AsSpan().SequenceEqual(oSelected.Certificate))
+                throw new InvalidOperationException("This certificate changed. Refresh the list before removing it.");
             if (oRecovery.Certificate != null && oUser.Certificate.SequenceEqual(oRecovery.Certificate))
                 throw new InvalidOperationException(
                     "The configured emergency recovery certificate cannot be removed.");

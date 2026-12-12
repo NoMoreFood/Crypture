@@ -68,7 +68,7 @@ namespace Crypture
             if (bFido && bPrincipals)
                 throw new InvalidOperationException("Select one primary encryption method.");
             if (bPrincipals) PrincipalProtection.ParseDescriptor(sProtectionDescriptor, out _, false);
-            List<User> oUsers = (oRecipients ?? Enumerable.Empty<User>()).DistinctBy(u => u.UserId).ToList();
+            List<User> oUsers = oRecipients?.ToList() ?? [];
             bool bRecovery = sRecoveryDescriptor != null || bPrincipals && oUsers.Count != 0;
             long nFormat = bFido ? FidoFormat : bRecovery ? RecoveryFormat :
                 bPrincipals ? PrincipalFormat : CertificateFormat;

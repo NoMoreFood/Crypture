@@ -511,12 +511,12 @@ internal static partial class RegressionTests
                         sRole == "recipient-save" ? new[] { oUsers[1] } : oUsers);
                     oCounts["writes"]++;
                 }
-                catch (InvalidOperationException oError) when (oError.Message.Contains("changed or was removed"))
+                catch (InvalidOperationException oError) when (oError.Message == DatabaseOperations.ChangedBeforeSave)
                 {
                     oCounts["conflicts"]++;
                 }
-                catch (DbUpdateException oError) when (sRole == "recipient-save" &&
-                    oError.InnerException is SqliteException { SqliteExtendedErrorCode: 787 })
+                catch (InvalidOperationException oError) when (sRole == "recipient-save" &&
+                    oError.Message == DatabaseOperations.RecipientChanged)
                 {
                     oCounts["missingRecipientRejections"]++;
                 }
@@ -539,7 +539,7 @@ internal static partial class RegressionTests
             {
                 try
                 {
-                    DatabaseOperations.RemoveCertificate(oUsers[1].UserId);
+                    DatabaseOperations.RemoveCertificate(oUsers[1]);
                     oCounts["certificateDeletes"]++;
                 }
                 catch (InvalidOperationException oError) when (oError.Message.Contains("only recipient"))

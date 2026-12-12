@@ -703,10 +703,10 @@ internal static partial class RegressionTests
         Check(oItem.Label == "Updated" && oItem.Instances.Count == 2,
             "Roll back failed save and recipient replacement");
 
-        DatabaseOperations.RemoveCertificate(oOtherUser.UserId);
+        DatabaseOperations.RemoveCertificate(oOtherUser);
         oItem = LoadItem(nItemId);
         Check(oItem.Instances.Count == 1 && oItem.ModifiedBy == null, "Remove certificate with alternate recipient");
-        Reject(() => DatabaseOperations.RemoveCertificate(oUser.UserId), "Block deletion of final recipient");
+        Reject(() => DatabaseOperations.RemoveCertificate(oUser), "Block deletion of final recipient");
         Check(ItemCryptography.Decrypt(oItem, oItem.Instances.Single(), oCert).SequenceEqual(oPlainText),
             "Retain decryption after certificate deletion");
 

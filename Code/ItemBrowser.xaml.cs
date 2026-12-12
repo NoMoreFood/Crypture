@@ -138,7 +138,7 @@ namespace Crypture
             // remove select item or user
             if (await RunVaultOperationAsync("Removing...", oCancellation => Task.Run(() =>
             {
-                if (oObject is User oUser) DatabaseOperations.RemoveCertificate(oUser.UserId);
+                if (oObject is User oUser) DatabaseOperations.RemoveCertificate(oUser);
                 else DatabaseOperations.DeleteItem((Item)oObject);
             }, oCancellation))) oRefreshItemButton_Click();
         }

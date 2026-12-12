@@ -15,6 +15,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Crypture;
+using Microsoft.EntityFrameworkCore;
 
 internal static partial class RegressionTests
 {
@@ -83,12 +84,12 @@ internal static partial class RegressionTests
             DatabaseOperations.CreateDatabase(sPath,
                 File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SQLite.sql")));
             CryptureEntities.DatabasePath = sPath;
-            User oPrimary = new User { Certificate = oPrimaryCert.RawData };
+
+            // A stored recipient with ID zero must remain distinct from an unenrolled recovery certificate.
+            User oPrimary = new User { UserId = 0, Certificate = oPrimaryCert.RawData };
             using (CryptureEntities oContext = new CryptureEntities())
-            {
-                oContext.Users.Add(oPrimary);
-                oContext.SaveChanges();
-            }
+                oContext.Database.ExecuteSql(
+                    $"INSERT INTO [User] ([UserId], [Certificate]) VALUES (0, {oPrimary.Certificate})");
             DatabaseOperations.SaveItem(new Item { Label = "Certificate Item", ItemType = "text" },
                 oPlain, new[] { oPrimary });
             Item oCertificateItem;
@@ -154,7 +155,7 @@ internal static partial class RegressionTests
             Check(oCertificateItem.Instances.Count == 2 &&
                 ItemCryptography.Decrypt(oCertificateItem, oRecoveryInstance, oRecoveryCert).SequenceEqual(oPlain),
                 "Configured recovery certificate also decrypts certificate items");
-            Reject(() => DatabaseOperations.RemoveCertificate(oRecoveryInstance.UserId),
+            Reject(() => DatabaseOperations.RemoveCertificate(oRecoveryInstance.User),
                 "Configured recovery certificate cannot be removed from the Vault");
 
             SetRecoveryConfig(PrincipalProtection.LocalUserDescriptor, sCertificate);
@@ -258,21 +259,21 @@ internal static partial class RegressionTests
                 oOptionalRecovery = oContext.Users.Single(u => u.UserId == oRecoveryInstance.UserId);
             DatabaseOperations.SaveItem(new Item { Label = "Certificate-only removal guard", ItemType = "text" },
                 oPlain, new[] { oOptionalRecovery });
-            Reject(() => DatabaseOperations.RemoveCertificate(oOptionalRecovery.UserId),
+            Reject(() => DatabaseOperations.RemoveCertificate(oOptionalRecovery),
                 "A Windows item does not waive another item's last certificate recipient guard");
             using (CryptureEntities oContext = new CryptureEntities())
             {
                 oContext.Items.Remove(oContext.Items.Single(i => i.Label == "Certificate-only removal guard"));
                 oContext.SaveChanges();
             }
-            DatabaseOperations.RemoveCertificate(oOptionalRecovery.UserId);
+            DatabaseOperations.RemoveCertificate(oOptionalRecovery);
             oWindowsItem = LoadItem(oWindowsItem.ItemId);
             Check(oWindowsItem.Instances.Count == 0 && ItemCryptography.Decrypt(oWindowsItem).SequenceEqual(oPlain),
                 "Removing an optional recovery certificate preserves primary Windows decryption");
             using (CryptureEntities oContext = new CryptureEntities())
                 Check(!oContext.Users.Any(u => u.UserId == oOptionalRecovery.UserId),
                     "The optional recovery certificate is removed from the Vault");
-            Reject(() => DatabaseOperations.RemoveCertificate(oPrimary.UserId),
+            Reject(() => DatabaseOperations.RemoveCertificate(oPrimary),
                 "Windows recovery does not waive a certificate item's last primary recipient guard");
 
             // Exercise real group authorization when the opt-in domain test environment is available.
