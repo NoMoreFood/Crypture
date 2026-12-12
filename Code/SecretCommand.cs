@@ -136,10 +136,11 @@ namespace Crypture
                     var oCandidates = await oContent.Items.Where(i => i.Label == sLabel)
                         .Select(i => new { i.ItemId, i.Label }).ToListAsync().ConfigureAwait(false);
                     var oMatches = oCandidates.Where(i => i.Label.Equals(sLabel, StringComparison.Ordinal)).ToList();
+                    if (oMatches.Count == 0) return;
                     if (oMatches.Count > 1)
                         throw new InvalidOperationException("The label matches multiple items. Use --id with " +
                             "one of these item IDs: " + String.Join(", ", oMatches.Select(i => i.ItemId)) + ".");
-                    nItemId = oMatches.SingleOrDefault()?.ItemId ?? 0;
+                    nItemId = oMatches[0].ItemId;
                 }
                 oItem = await oContent.Items.Include(i => i.Cipher).Include(i => i.Instances)
                     .ThenInclude(i => i.User).AsNoTracking().AsSplitQuery()

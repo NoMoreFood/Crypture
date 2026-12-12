@@ -151,6 +151,15 @@ internal static partial class RegressionTests
             }
             finally { File.SetAttributes(sPath, oAttributes); }
 
+            // SQLite accepts an explicit zero key. A failed label lookup must never select that item.
+            using (CryptureEntities oContent = new CryptureEntities(oStorage))
+            {
+                oContent.Database.ExecuteSql($"""
+                    INSERT INTO [Item] ([ItemId], [Label]) VALUES (0, {oWindowsItem.Label});
+                    UPDATE [Cipher] SET [ItemId] = 0 WHERE [ItemId] = {oWindowsItem.ItemId};
+                    DELETE FROM [Item] WHERE [ItemId] = {oWindowsItem.ItemId};
+                    """);
+            }
             foreach (string sLabel in new[] { "Missing", "service password", oDenied.Label,
                 oFile.Label, oTotp.Label, oRichText.Label, oFidoOnly.Label, oInvalidText.Label })
             {
