@@ -413,7 +413,7 @@ try
 
     # Publish the complete, validated set under an exclusive lock shared by builds to this directory.
     $lock = [IO.FileStream]::new((Join-Path $OutputDirectory '.Crypture-publish.lock'), 'OpenOrCreate',
-        'ReadWrite', 'None', 4096, [IO.FileOptions]::DeleteOnClose)
+        [IO.FileAccess]::ReadWrite, 'None', 4096, [IO.FileOptions]::DeleteOnClose)
     try { Publish-ReleaseFiles $releaseFiles }
     finally { $lock.Dispose() }
     foreach ($target in $releaseFiles.Keys) { Write-Host "Published $target" }
