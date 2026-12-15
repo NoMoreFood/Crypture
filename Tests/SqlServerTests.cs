@@ -36,6 +36,16 @@ internal static partial class RegressionTests
         oCommand.ExecuteNonQuery();
     }
 
+    private static void SaveSqlItem(SqlServerVaultStorage oStorage, Item oItem, Item oEncrypted)
+    {
+        // Submit the prepared rows directly to exercise the server's own validation.
+        using CryptureEntities oContext = new CryptureEntities(oStorage);
+        using var oTransaction = oContext.Database.BeginTransaction();
+        long nItemId = SqlServerItemOperations.Save(oTransaction, oItem, oEncrypted);
+        oTransaction.Commit();
+        oItem.ItemId = nItemId;
+    }
+
     private static void TestSqlServerBackend(string sDirectory, X509Certificate2 oCert,
         X509Certificate2 oOtherCert)
     {
@@ -90,7 +100,7 @@ internal static partial class RegressionTests
                 Check(oContext.Users.Count() == 2, "SQL Server saves recipient certificates");
             }
             TestSqlServerEscrowSelection(oStorage, oUsers);
-            TestSqlServerEscrow(oStorage, oUsers[0]);
+            TestSqlServerEscrow(oStorage, oUsers[0], oUsers[1]);
             byte[] oPlainText = Encoding.UTF8.GetBytes("SQL Server encrypted item round trip");
             DatabaseOperations.SaveItem(new Item { Label = "SQL Server item", ItemType = "text",
                 ModifiedBy = oUsers[0].UserId }, oPlainText, oUsers);
@@ -591,7 +601,7 @@ internal static partial class RegressionTests
                 Item oItem = new Item { Label = "SQL content boundary", ItemType = sType };
                 Item oEncrypted = new Item { Label = oItem.Label, ItemType = sType };
                 ItemCryptography.Encrypt(oEncrypted, oPlainText, oRecipients, nContentSuite: nSuite);
-                SqlServerItemOperations.Save(oStorage, oItem, oEncrypted);
+                SaveSqlItem(oStorage, oItem, oEncrypted);
                 Item oLoaded = LoadItem(oItem.ItemId);
                 Check(ItemCryptography.Decrypt(oLoaded,
                     oLoaded.Instances.Single(i => i.UserId == oPrimary.UserId), oCertificate)
@@ -704,7 +714,7 @@ internal static partial class RegressionTests
             "Concurrent SQL Server opens preserve escrow, affiliations, and encrypted content");
     }
 
-    private static void TestSqlServerEscrow(SqlServerVaultStorage oStorage, User oPrimary)
+    private static void TestSqlServerEscrow(SqlServerVaultStorage oStorage, User oPrimary, User oOther)
     {
         string sConfigPath = Path.Combine(AppContext.BaseDirectory, "Crypture.exe.config");
         byte[] oOriginal = File.ReadAllBytes(sConfigPath);
@@ -731,7 +741,7 @@ internal static partial class RegressionTests
             oEncrypted.Cipher.ProtectedKey = TestRecoveryEnvelope("SID=S-1-5-32-545");
             try
             {
-                SqlServerItemOperations.Save(oStorage, oWindowsEscrowItem, oEncrypted);
+                SaveSqlItem(oStorage, oWindowsEscrowItem, oEncrypted);
                 throw new Exception("SQL Server accepted an item without the Windows escrow identity.");
             }
             catch (SqlException oError) when (oError.Number == 50024)
@@ -739,7 +749,7 @@ internal static partial class RegressionTests
                 Check(true, "SQL Server rejects a save missing the selected Windows escrow identity");
             }
             oEncrypted.Cipher.ProtectedKey = TestRecoveryEnvelope(sEscrowDescriptor);
-            SqlServerItemOperations.Save(oStorage, oWindowsEscrowItem, oEncrypted);
+            SaveSqlItem(oStorage, oWindowsEscrowItem, oEncrypted);
             Item oWindowsStored = LoadItem(oWindowsEscrowItem.ItemId);
             Check(oWindowsStored.ProtectionDisplay.Contains(oStorage.Escrow.Label) &&
                 RecoveryProtection.ReadWindowsKeys(oWindowsStored.Cipher).Any(e =>
@@ -753,7 +763,7 @@ internal static partial class RegressionTests
             oCertificateOnly.Cipher.ProtectedKey = TestRecoveryEnvelope(sEscrowDescriptor);
             try
             {
-                SqlServerItemOperations.Save(oStorage, oIgnoredEscrow, oCertificateOnly);
+                SaveSqlItem(oStorage, oIgnoredEscrow, oCertificateOnly);
                 throw new Exception("SQL Server accepted a recovery envelope ignored by the item format.");
             }
             catch (SqlException oError) when (oError.Number == 50026)
@@ -778,7 +788,7 @@ internal static partial class RegressionTests
             Item oMissingCertificate = new Item { Label = "Missing certificate escrow", ItemType = "text" };
             try
             {
-                SqlServerItemOperations.Save(oStorage, oMissingCertificate, new Item
+                SaveSqlItem(oStorage, oMissingCertificate, new Item
                 {
                     Cipher = new Cipher { CipherText = [1], CipherVector = new byte[12], CipherParams = 2,
                         ContentSuite = 1, AuthenticationTag = new byte[16],
@@ -802,6 +812,12 @@ internal static partial class RegressionTests
                 "Certificate escrow uses its verified SID and is named on the item");
             DatabaseOperations.DeleteItem(LoadItem(oCertificateItem.ItemId));
 
+            // A restored database may use a displayed enrollment ID for a different certificate.
+            User oStale = new User { UserId = oOther.UserId, Certificate = oDifferentCertificate.RawData };
+            Reject(() => DatabaseOperations.SaveItem(new Item { Label = "Stale recipient", ItemType = "text" },
+                [2], [oStale]), "SQL Server rejects an enrollment ID whose certificate changed");
+            Check(!oContext.Items.Any(), "A stale SQL Server recipient leaves no unreadable item");
+
             // A Vault with an incomplete escrow policy cannot inherit the file Vault's Windows scope.
             SetRecoveryConfig(PrincipalProtection.LocalUserDescriptor, null);
             using SqlConnection oPolicy = new SqlConnection(oStorage.ConnectionString);
@@ -821,7 +837,7 @@ internal static partial class RegressionTests
             }
             try
             {
-                SqlServerItemOperations.Save(oStorage, oDraft, oEncrypted);
+                SaveSqlItem(oStorage, oDraft, oEncrypted);
                 throw new Exception("The SQL Server procedure saved without a Vault escrow identity.");
             }
             catch (SqlException oError) when (oError.Number == 50027)
@@ -908,7 +924,7 @@ internal static partial class RegressionTests
         };
         oRecoveryEncrypted.Instances.Add(new Instance { UserId = oStorage.Escrow.CertificateUserId.Value,
             CipherKey = new byte[8], CipherParams = ItemCryptography.RecoveryFormat, Signature = new byte[32] });
-        SqlServerItemOperations.Save(oStorage, oRecoveryItem, oRecoveryEncrypted);
+        SaveSqlItem(oStorage, oRecoveryItem, oRecoveryEncrypted);
         oCommand.CommandText = "SELECT COUNT(*) FROM [dbo].[Item] WHERE [ItemId] = @itemId";
         oCommand.Parameters.AddWithValue("@itemId", oRecoveryItem.ItemId);
         Check((int)oCommand.ExecuteScalar() == 1, "Recovery group affiliation controls item visibility");
@@ -926,7 +942,7 @@ internal static partial class RegressionTests
         };
         oGroupEncrypted.Instances.Add(new Instance { UserId = oStorage.Escrow.CertificateUserId.Value,
             CipherKey = new byte[8], CipherParams = ItemCryptography.RecoveryFormat, Signature = new byte[32] });
-        SqlServerItemOperations.Save(oStorage, oGroupItem, oGroupEncrypted);
+        SaveSqlItem(oStorage, oGroupItem, oGroupEncrypted);
         oCommand.CommandText = "SELECT COUNT(*) FROM [dbo].[Item] WHERE [ItemId] = @itemId";
         oCommand.Parameters.AddWithValue("@itemId", oGroupItem.ItemId);
         Check((int)oCommand.ExecuteScalar() == 1, "Windows group SID grants item visibility");

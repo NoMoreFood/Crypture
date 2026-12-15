@@ -64,16 +64,7 @@ namespace Crypture
                     if (!CertificateOperations.CheckCertificateStatus(oCert))
                         throw new InvalidOperationException("The emergency recovery certificate is not valid for " +
                             "encryption. Check its expiry, trust, and certificate validation settings.");
-                if (oStorage.IsSqlServer)
-                {
-                    using CryptureEntities oDirectory = new CryptureEntities(oStorage);
-                    oRecoveryUser = oDirectory.Users.FirstOrDefault(u =>
-                        u.IsEscrow && u.Certificate == oRecovery.Certificate) ??
-                        throw new InvalidOperationException("The SQL Server recovery certificate must be " +
-                            "enrolled by the Vault owner and designated as escrow for its verified " +
-                            "Active Directory identity before saving.");
-                }
-                else oRecoveryUser = new User { Certificate = oRecovery.Certificate };
+                oRecoveryUser = new User { Certificate = oRecovery.Certificate };
                 if (oUsers.RemoveAll(u => u.Certificate.SequenceEqual(oRecovery.Certificate)) == 0)
                     oRecoveryOnly = oRecoveryUser;
             }
@@ -81,14 +72,8 @@ namespace Crypture
             ItemCryptography.Encrypt(oEncrypted, oPlainText,
                 oRecoveryUser == null ? oUsers : oUsers.Append(oRecoveryUser), sProtectionDescriptor,
                 oRecovery.Descriptor, nContentSuite, oFidoKey, oRecoveryOnly);
-            if (oStorage is SqlServerVaultStorage oSqlServer)
-            {
-                // SQL Server saves encrypted rows through a recipient-checked procedure.
-                SqlServerItemOperations.Save(oSqlServer, oItem, oEncrypted);
-                return;
-            }
             using (CryptureEntities oContent = new CryptureEntities(oStorage))
-            using (var oTransaction = oContent.Database.BeginTransaction())
+            using (var oTransaction = oContent.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
             {
                 // A restored Vault can assign a different certificate to a recipient ID from an open editor.
                 if (oUsers.Count != 0)
@@ -105,6 +90,10 @@ namespace Crypture
                 if (oRecoveryUser != null)
                 {
                     User oStoredRecovery = oContent.Users.FirstOrDefault(u => u.Certificate == oRecovery.Certificate);
+                    if (oStorage.IsSqlServer && oStoredRecovery?.IsEscrow != true)
+                        throw new InvalidOperationException("The SQL Server recovery certificate must be " +
+                            "enrolled by the Vault owner and designated as escrow for its verified " +
+                            "Active Directory identity before saving.");
                     if (oStoredRecovery == null)
                     {
                         oStoredRecovery = new User { Certificate = oRecovery.Certificate };
@@ -113,6 +102,15 @@ namespace Crypture
                     }
                     oEncrypted.Instances.Single(i => i.User == oRecoveryUser).UserId = oStoredRecovery.UserId;
                 }
+                if (oStorage.IsSqlServer)
+                {
+                    // Keep enrollment checks and the recipient-checked procedure in the same transaction.
+                    long nItemId = SqlServerItemOperations.Save(oTransaction, oItem, oEncrypted);
+                    oTransaction.Commit();
+                    oItem.ItemId = nItemId;
+                    return;
+                }
+
                 Item oStored = null;
                 if (oItem.ItemId != 0)
                 {

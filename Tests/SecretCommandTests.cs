@@ -293,7 +293,7 @@ internal static partial class RegressionTests
             foreach (Item oSecret in new[] { oItem, oOtherCase })
             {
                 ItemCryptography.Encrypt(oSecret, Encoding.Unicode.GetBytes(sExpected), [oRecipient]);
-                SqlServerItemOperations.Save(oStorage, oSecret, oSecret);
+                SaveSqlItem(oStorage, oSecret, oSecret);
             }
 
             // Ordinal selection remains exact under a case-insensitive SQL Server collation.

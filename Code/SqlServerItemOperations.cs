@@ -1,6 +1,7 @@
 using System;
 using System.Data;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Crypture
 {
@@ -12,7 +13,7 @@ namespace Crypture
                 CommandType = CommandType.StoredProcedure
             };
 
-        internal static void Save(SqlServerVaultStorage oStorage, Item oItem, Item oEncrypted)
+        internal static long Save(IDbContextTransaction oTransaction, Item oItem, Item oEncrypted)
         {
             Cipher oCipher = oEncrypted.Cipher;
             DataTable oRecipients = new DataTable();
@@ -25,9 +26,8 @@ namespace Crypture
                     oInstance.Signature);
 
             // The procedure checks the original Windows login against saved recipients before its owner writes.
-            using SqlConnection oConnection = new SqlConnection(oStorage.ConnectionString);
-            oConnection.Open();
-            using SqlCommand oCommand = Procedure(oConnection, "[dbo].[SaveItem]");
+            SqlTransaction oSql = (SqlTransaction)oTransaction.GetDbTransaction();
+            using SqlCommand oCommand = Procedure(oSql.Connection, "[dbo].[SaveItem]", oSql);
             oCommand.CommandTimeout = 120;
             SqlParameter oItemId = oCommand.Parameters.Add("@itemId", SqlDbType.BigInt);
             oItemId.Direction = ParameterDirection.InputOutput;
@@ -58,7 +58,7 @@ namespace Crypture
             {
                 throw new InvalidOperationException(DatabaseOperations.ChangedBeforeSave, oError);
             }
-            oItem.ItemId = (long)oItemId.Value;
+            return (long)oItemId.Value;
         }
 
         internal static void Delete(SqlServerVaultStorage oStorage, Item oItem)

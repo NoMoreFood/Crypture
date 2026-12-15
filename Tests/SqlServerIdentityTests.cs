@@ -109,7 +109,7 @@ internal static partial class RegressionTests
                 Item oItem = new Item { Label = sLabel, ItemType = "text" };
                 Item oEncrypted = new Item();
                 ItemCryptography.Encrypt(oEncrypted, Encoding.Unicode.GetBytes(sLabel), oRecipients);
-                SqlServerItemOperations.Save(oStorage, oItem, oEncrypted);
+                SaveSqlItem(oStorage, oItem, oEncrypted);
                 return oItem.ItemId;
             }
             SqlIdentityFixture oFixture = new SqlIdentityFixture(oStorage.ConnectionString, sRecipient, sUnrelated,
@@ -130,7 +130,7 @@ internal static partial class RegressionTests
             Item oOwnerOnly = new Item();
             ItemCryptography.Encrypt(oOwnerOnly, Encoding.Unicode.GetBytes("Recipient access revoked"),
                 new[] { oOwner });
-            SqlServerItemOperations.Save(oStorage, oRevoked, oOwnerOnly);
+            SaveSqlItem(oStorage, oRevoked, oOwnerOnly);
             File.WriteAllText(sFixturePath + ".revoked", "Recipient removed from the saved access paths.");
             WaitForIdentitySignal(sFixturePath, "recipient.done");
             Check(true, "Separate AD users verify direct, nested group, and revoked recipient access");
@@ -214,11 +214,11 @@ internal static partial class RegressionTests
         Item oDirect = LoadItem(oFixture.DirectItemId);
         oDirect.Label = "Updated by the real recipient";
         oDirect.ModifiedBy = null;
-        SqlServerItemOperations.Save(oStorage, oDirect, oDirect);
+        SaveSqlItem(oStorage, oDirect, oDirect);
         Check(LoadItem(oDirect.ItemId).Label == oDirect.Label,
             "A separately authenticated recipient can modify its associated row");
         Item oTransient = new Item { Label = "Created by the real recipient", ItemType = "text" };
-        SqlServerItemOperations.Save(oStorage, oTransient, oDirect);
+        SaveSqlItem(oStorage, oTransient, oDirect);
         DatabaseOperations.DeleteItem(LoadItem(oTransient.ItemId));
         Check(CountIdentityRows(oConnection, "Item", oTransient.ItemId) == 0,
             "A separately authenticated recipient can add and delete its associated row");
@@ -262,7 +262,7 @@ internal static partial class RegressionTests
             try
             {
                 if (bDelete) SqlServerItemOperations.Delete(oStorage, oProbe);
-                else SqlServerItemOperations.Save(oStorage, oProbe, oEncrypted);
+                else SaveSqlItem(oStorage, oProbe, oEncrypted);
             }
             catch (SqlException oError) when (oError.Number == 50011) { bDenied = true; }
             Check(bDenied, "An unaffiliated real Windows login cannot " + (bDelete ? "delete" : "modify") +
