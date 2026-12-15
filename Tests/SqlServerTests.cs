@@ -4,6 +4,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,6 +20,22 @@ using Microsoft.EntityFrameworkCore;
 
 internal static partial class RegressionTests
 {
+    private static void DropSqlTestVault(SqlConnectionStringBuilder oBuilder)
+    {
+        // Restrict forced disconnects to the temporary database generated for this test.
+        string sDatabase = oBuilder.InitialCatalog;
+        if (!Regex.IsMatch(sDatabase, @"\ACrypture[A-Za-z]+_[0-9a-f]{32}\z"))
+            throw new InvalidOperationException("Expected a temporary Crypture test database.");
+        SqlConnectionStringBuilder oMaster = new(oBuilder.ConnectionString) { InitialCatalog = "master" };
+        using SqlConnection oConnection = new(oMaster.ConnectionString);
+        oConnection.Open();
+        using SqlCommand oCommand = new("IF DB_ID(@name) IS NOT NULL BEGIN " +
+            "ALTER DATABASE [" + sDatabase + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; " +
+            "DROP DATABASE [" + sDatabase + "]; END", oConnection);
+        oCommand.Parameters.AddWithValue("@name", sDatabase);
+        oCommand.ExecuteNonQuery();
+    }
+
     private static void TestSqlServerBackend(string sDirectory, X509Certificate2 oCert,
         X509Certificate2 oOtherCert)
     {
@@ -148,19 +165,7 @@ internal static partial class RegressionTests
         {
             Crypture.Properties.Settings.Default.AllowSelfSignedCertificates = bOriginalSelfSigned;
             CryptureEntities.Storage = oPreviousStorage;
-            SqlConnectionStringBuilder oMaster = new SqlConnectionStringBuilder(oBuilder.ConnectionString)
-            {
-                InitialCatalog = "master"
-            };
-            using (SqlConnection oConnection = new SqlConnection(oMaster.ConnectionString))
-            {
-                oConnection.Open();
-                using SqlCommand oCommand = new SqlCommand("IF DB_ID(@name) IS NOT NULL BEGIN " +
-                    "ALTER DATABASE [" + sDatabase + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; " +
-                    "DROP DATABASE [" + sDatabase + "]; END", oConnection);
-                oCommand.Parameters.AddWithValue("@name", sDatabase);
-                oCommand.ExecuteNonQuery();
-            }
+            DropSqlTestVault(oBuilder);
             if (File.Exists(sBackup)) File.Delete(sBackup);
         }
     }
@@ -168,10 +173,9 @@ internal static partial class RegressionTests
     private static void TestSqlServerCertificateCreation(string sServerConnection,
         X509Certificate2 oEscrowCertificate, X509Certificate2 oPrimaryCertificate)
     {
-        string sDatabase = "CryptureEscrowTest_" + Guid.NewGuid().ToString("N");
         SqlConnectionStringBuilder oBuilder = new SqlConnectionStringBuilder(sServerConnection)
         {
-            InitialCatalog = sDatabase, Pooling = false
+            InitialCatalog = "CryptureEscrowTest_" + Guid.NewGuid().ToString("N"), Pooling = false
         };
         IVaultStorage oPreviousStorage = CryptureEntities.Storage;
         SqlServerVaultStorage oStorage = new SqlServerVaultStorage(oBuilder.ConnectionString)
@@ -208,17 +212,7 @@ internal static partial class RegressionTests
         finally
         {
             CryptureEntities.Storage = oPreviousStorage;
-            SqlConnectionStringBuilder oMaster = new SqlConnectionStringBuilder(oBuilder.ConnectionString)
-            {
-                InitialCatalog = "master"
-            };
-            using SqlConnection oConnection = new SqlConnection(oMaster.ConnectionString);
-            oConnection.Open();
-            using SqlCommand oCommand = new SqlCommand("IF DB_ID(@name) IS NOT NULL BEGIN " +
-                "ALTER DATABASE [" + sDatabase + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; " +
-                "DROP DATABASE [" + sDatabase + "]; END", oConnection);
-            oCommand.Parameters.AddWithValue("@name", sDatabase);
-            oCommand.ExecuteNonQuery();
+            DropSqlTestVault(oBuilder);
         }
     }
 

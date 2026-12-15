@@ -137,17 +137,7 @@ internal static partial class RegressionTests
         }
         finally
         {
-            if (bCreated)
-            {
-                SqlConnectionStringBuilder oMaster = new SqlConnectionStringBuilder(sServer)
-                    { InitialCatalog = "master", Pooling = false };
-                using SqlConnection oConnection = new SqlConnection(oMaster.ConnectionString);
-                oConnection.Open();
-                using SqlCommand oDrop = new SqlCommand("ALTER DATABASE [" + oBuilder.InitialCatalog +
-                    "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [" + oBuilder.InitialCatalog + "]",
-                    oConnection);
-                oDrop.ExecuteNonQuery();
-            }
+            if (bCreated) DropSqlTestVault(oBuilder);
         }
     }
 

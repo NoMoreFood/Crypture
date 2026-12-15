@@ -268,10 +268,9 @@ internal static partial class RegressionTests
     {
         string sConnection = Environment.GetEnvironmentVariable("CRYPTURE_TEST_SQLSERVER");
         if (String.IsNullOrWhiteSpace(sConnection)) return;
-        string sDatabase = "CryptureScripting_" + Guid.NewGuid().ToString("N");
         SqlConnectionStringBuilder oBuilder = new SqlConnectionStringBuilder(sConnection)
         {
-            InitialCatalog = sDatabase, Pooling = false
+            InitialCatalog = "CryptureScripting_" + Guid.NewGuid().ToString("N"), Pooling = false
         };
         SqlServerVaultStorage oStorage = new SqlServerVaultStorage(oBuilder.ConnectionString)
         {
@@ -318,12 +317,7 @@ internal static partial class RegressionTests
         }
         finally
         {
-            oBuilder.InitialCatalog = "master";
-            using SqlConnection oConnection = new SqlConnection(oBuilder.ConnectionString);
-            oConnection.Open();
-            using SqlCommand oCommand = new SqlCommand("ALTER DATABASE [" + sDatabase +
-                "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [" + sDatabase + "];", oConnection);
-            oCommand.ExecuteNonQuery();
+            DropSqlTestVault(oBuilder);
         }
     }
 
