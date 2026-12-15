@@ -350,10 +350,7 @@ namespace Crypture
 
         internal async void oAddItemButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!Properties.Settings.Default.EnableDpapiNgProtection &&
-                !Properties.Settings.Default.EnableCertificateProtection &&
-                !FidoKeyProtection.IsEnabled(CryptureEntities.Storage)) return;
-            await OpenEditorAsync();
+            if (oAddItemButton.IsEnabled) await OpenEditorAsync();
         }
 
         internal async Task OpenEditorAsync(Item oItem = null)
@@ -582,8 +579,8 @@ namespace Crypture
             CryptureEntities.Storage = oStorage;
             sDatabasePath = oView.DisplayName;
             oProtectedItemActionRibbonGroupBox.IsEnabled = bEnableControls;
-            oAddItemButton.IsEnabled = bEnableControls && (Properties.Settings.Default.EnableDpapiNgProtection ||
-                Properties.Settings.Default.EnableCertificateProtection || FidoKeyProtection.IsEnabled(oStorage));
+            oAddItemButton.IsEnabled = bEnableControls && (Properties.Settings.Default.EnableCertificateProtection ||
+                PrincipalProtection.IsEnabled(oStorage) || FidoKeyProtection.IsEnabled(oStorage));
             oProtectedItemScopeRibbonGroupBox.IsEnabled = bEnableControls;
             oCertificatesTab.IsEnabled = bEnableControls;
             oClaimCertButton.Visibility = oStorage.IsSqlServer ? Visibility.Collapsed : Visibility.Visible;

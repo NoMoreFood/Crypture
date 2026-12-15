@@ -264,8 +264,23 @@ internal static partial class RegressionTests
                 ItemEditor oRequired = Keep(CreateEditor());
                 PumpUntil(() => oRequired.CertificateLoading.IsCompleted);
                 Check(((ComboBox)oRequired.FindName("oProtectionMode")).SelectedIndex == 1 &&
+                    !oRequired.oDpapiNgProtection.IsEnabled &&
                     oRequired.UserListSelected.Any(u => u.UserId == oUser.UserId),
                     "Required recipients retain certificate encryption and selection despite conflicting defaults");
+
+                // A new sharing requirement affects saves while preserving access to a saved Windows item.
+                ItemEditor oExisting = Keep(CreateEditor(oStored));
+                oExisting.Dispatcher.InvokeAsync(() => oExisting.oLoadItemButton_Click(null, null));
+                PumpUntil(() => oExisting.oItemData.IsEnabled && oExisting.CertificateLoading.IsCompleted);
+                Check(oExisting.oItemData.Text == "Saved contents" && !oExisting.oSaveItemButton.IsEnabled &&
+                    oExisting.oPrincipalPanel.Visibility == Visibility.Visible &&
+                    oExisting.oProtectionDisabledNotice.Visibility == Visibility.Collapsed &&
+                    oExisting.oRequiredCertificateNotice.Visibility == Visibility.Visible,
+                    "A saved Windows item still unlocks with its policy visible under required certificates");
+                oExisting.oProtectionMode.SelectedIndex = 1;
+                Check(oExisting.oSaveItemButton.IsEnabled && oExisting.UserListSelected.Contains(
+                    oExisting.UserList.Single(u => u.UserId == oUser.UserId)),
+                    "Choosing certificate protection enables saving with the required recipient");
             }
             oSettings["AutomaticallyAddedCertificatesList"] = new StringCollection();
 

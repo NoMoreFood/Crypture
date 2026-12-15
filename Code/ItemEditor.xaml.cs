@@ -59,7 +59,7 @@ namespace Crypture
         private bool bRecoveryInvalid;
         private readonly CancellationTokenSource oCertificateCancellation = new CancellationTokenSource();
         internal Task CertificateLoading { get; private set; } = Task.CompletedTask;
-        private readonly bool bDpapiNgEnabled = Properties.Settings.Default.EnableDpapiNgProtection;
+        private readonly bool bDpapiNgEnabled = PrincipalProtection.IsEnabled(CryptureEntities.Storage);
         private readonly bool bCertificatesEnabled = Properties.Settings.Default.EnableCertificateProtection;
         private readonly bool bFidoEnabled = FidoKeyProtection.IsEnabled(CryptureEntities.Storage);
         private readonly FidoKeyEnvelope oSavedFido;
@@ -71,7 +71,7 @@ namespace Crypture
         private readonly string sStoredItemType;
         private readonly long? nStoredModifiedBy;
         private readonly bool bIncludeOwnCertificates = true;
-        private readonly List<byte[]> oRequiredCertificates = CertificateOperations.GetAutomaticCertificates();
+        private readonly List<byte[]> oRequiredCertificates;
         private readonly List<ProtectionPrincipal> oStoredPrincipals;
         private readonly bool bStoredRequireAll;
 
@@ -81,20 +81,21 @@ namespace Crypture
             // Read the saved item, its recipient choices, and its principal names before creating the window
             // on the dispatcher; each name can require a directory lookup.
             IVaultStorage oStorage = CryptureEntities.Storage;
+            List<byte[]> oRequired = CertificateOperations.GetAutomaticCertificates();
             bool bLoadUsers = oItem != null || Properties.Settings.Default.EnableCertificateProtection ||
-                CertificateOperations.GetAutomaticCertificates().Count != 0;
+                oRequired.Count != 0;
             var oData = await Task.Run(async () =>
             {
                 using CryptureEntities oContent = new CryptureEntities(oStorage);
                 Item oStored = null;
                 List<User> oUsers = [];
-                if (oItem != null || bLoadUsers)
+                if (bLoadUsers)
                     await oStorage.ReadSnapshotAsync(oContent, async () =>
                     {
                         oStored = oItem == null ? null : await oContent.Items.Include(i => i.User)
                             .Include(i => i.Cipher).Include(i => i.Instances).ThenInclude(j => j.User).AsSplitQuery()
                             .SingleOrDefaultAsync(i => i.ItemId == oItem.ItemId, oCancellation);
-                        if (bLoadUsers) oUsers = await oContent.Users.ToListAsync(oCancellation);
+                        oUsers = await oContent.Users.ToListAsync(oCancellation);
                     }, oCancellation);
                 if (oItem != null && oStored == null)
                     throw new InvalidOperationException("This item has been removed. Refresh the list.");
@@ -105,11 +106,11 @@ namespace Crypture
                     Principals: oPrincipals, RequireAll: bRequireAll);
             }, oCancellation);
             oCancellation.ThrowIfCancellationRequested();
-            return new ItemEditor(oData.Item, oData.Users, oData.Principals, oData.RequireAll);
+            return new ItemEditor(oData.Item, oData.Users, oData.Principals, oData.RequireAll, oRequired);
         }
 
         private ItemEditor(Item oItem, List<User> oUsers, List<ProtectionPrincipal> oSavedPrincipals,
-            bool bSavedRequireAll)
+            bool bSavedRequireAll, List<byte[]> oRequired)
         {
             // Apply configured choices only to new items; saved items supply their own settings.
             bool bNewItem = oItem == null;
@@ -117,6 +118,7 @@ namespace Crypture
             if (oItem?.Cipher?.CipherParams == ItemCryptography.FidoFormat)
                 oSavedFido = FidoKeyProtection.Read(oItem.Cipher);
             UserList = new ObservableCollection<User>(oUsers);
+            oRequiredCertificates = oRequired;
             oStoredPrincipals = oSavedPrincipals;
             bStoredRequireAll = bSavedRequireAll;
             ConfigurationDefaults oDefaults = bNewItem ? new ConfigurationDefaults("NewItem") : null;
@@ -164,10 +166,8 @@ namespace Crypture
 
             // Load required certificate recipients even when certificate-based encryption is disabled.
             if (!bNewItem || bCertificatesEnabled || oRequiredCertificates.Count != 0) LoadUsers(bNewItem);
-            bool bSqlWindowsProtection = !CryptureEntities.Storage.IsSqlServer || bDomainJoined;
-            oDpapiNgProtection.IsEnabled = bDpapiNgEnabled && bSqlWindowsProtection;
-            oDpapiNgProtection.Visibility = oDpapiNgProtection.IsEnabled
-                ? Visibility.Visible : Visibility.Collapsed;
+            oDpapiNgProtection.IsEnabled = bDpapiNgEnabled;
+            oDpapiNgProtection.Visibility = bDpapiNgEnabled ? Visibility.Visible : Visibility.Collapsed;
             oCertificateProtection.IsEnabled = bCertificatesEnabled;
             oCertificateProtection.Visibility = bCertificatesEnabled ? Visibility.Visible : Visibility.Collapsed;
 
@@ -185,16 +185,14 @@ namespace Crypture
                 oPrincipalMatch.SelectedIndex = bRequireAll ? AllPrincipalsIndex : AnyPrincipalIndex;
                 if (bIncludeCurrentUser)
                     PrincipalList.Add(new ProtectionPrincipal(CertificateOperations.CurrentUserSid));
-                oProtectionMode.SelectedIndex = bCertificatesEnabled &&
-                    (!bDpapiNgEnabled || oRequiredCertificates.Count != 0)
-                    ? CertificateProtectionIndex : bDpapiNgEnabled ? UserProtectionIndex :
-                    bFidoEnabled ? FidoProtectionIndex : -1;
-                if (sProtection == "CertificateBased" && bCertificatesEnabled)
-                    oProtectionMode.SelectedIndex = CertificateProtectionIndex;
-                else if (sProtection == "UserBased" && bDpapiNgEnabled && oRequiredCertificates.Count == 0)
-                    oProtectionMode.SelectedIndex = UserProtectionIndex;
-                else if (sProtection == "Fido2" && bFidoEnabled)
-                    oProtectionMode.SelectedIndex = FidoProtectionIndex;
+                oProtectionMode.SelectedIndex = sProtection switch
+                {
+                    "CertificateBased" when bCertificatesEnabled => CertificateProtectionIndex,
+                    "Fido2" when bFidoEnabled => FidoProtectionIndex,
+                    _ when bDpapiNgEnabled => UserProtectionIndex,
+                    _ when bCertificatesEnabled => CertificateProtectionIndex,
+                    _ => bFidoEnabled ? FidoProtectionIndex : -1
+                };
             }
             if (CryptureEntities.Storage.IsSqlServer)
             {
@@ -203,8 +201,6 @@ namespace Crypture
                 oLocalUserScope.Visibility = Visibility.Collapsed;
                 oLocalMachineScope.Visibility = Visibility.Collapsed;
                 oPrincipalScope.SelectedIndex = bDomainJoined ? DomainScopeIndex : -1;
-                if (!bDomainJoined && oProtectionMode.SelectedIndex == UserProtectionIndex)
-                    oProtectionMode.SelectedIndex = bCertificatesEnabled ? CertificateProtectionIndex : -1;
             }
 
             // Keep the stored type visible when an attachment can only be downloaded.
@@ -698,29 +694,30 @@ namespace Crypture
             bool bCertificates = oProtectionMode.SelectedIndex == CertificateProtectionIndex;
             bool bFido = oProtectionMode.SelectedIndex == FidoProtectionIndex;
             oFidoProtection.Visibility = bFidoEnabled || bFido ? Visibility.Visible : Visibility.Collapsed;
-            bool bProtectionEnabled = bPrincipals && oDpapiNgProtection.IsEnabled ||
+            bool bProtectionEnabled = bPrincipals && bDpapiNgEnabled ||
                 bCertificates && bCertificatesEnabled || bFido && bFidoEnabled;
             oSaveItemButton.IsEnabled = bEditing && bProtectionEnabled &&
                 (!bCertificates || !bLoadingCertificates) &&
                 (ThisItem.ItemType != "totp" || !oTotpPanel.IsImporting) &&
                 (!ThisItem.IsFile || BinaryItemData != null);
-            oProtectionDisabledNotice.Visibility = bProtectionEnabled ? Visibility.Collapsed : Visibility.Visible;
+            oProtectionDisabledNotice.Visibility = bProtectionEnabled || bPrincipals && oRequiredCertificates.Count != 0
+                ? Visibility.Collapsed : Visibility.Visible;
             oProtectionDisabledNotice.Text = bFido && !FidoNative.IsAvailable
                 ? "FIDO2 encryption is unavailable in this Windows session. Use saved recovery access, " +
                     "or open this Vault on a computer supporting FIDO2 hmac-secret."
                 : !bDpapiNgEnabled && !bCertificatesEnabled && !bFidoEnabled
-                ? "Encryption methods are disabled in Crypture.exe.config. Existing items can still be decrypted."
-                : "This encryption method is disabled in Crypture.exe.config. " +
-                    "Decrypt the item, then select an enabled encryption method before saving.";
+                ? "No encryption method is available for saving in this Vault. Existing items can still be decrypted."
+                : "This encryption method is unavailable. Choose another method before saving.";
             bool bLocal = oPrincipalScope.SelectedIndex != DomainScopeIndex;
             oRequiredCertificateNotice.Visibility = oRequiredCertificates.Count != 0
                 ? Visibility.Visible : Visibility.Collapsed;
             oRequiredCertificateNotice.Text = bPrincipals
-                ? "Required recipient certificates are configured. Use Certificate Based" +
-                    (bFidoEnabled ? " or FIDO2" : "") + " encryption."
+                ? "Windows protection cannot include the required recipient certificates. " +
+                    (bCertificatesEnabled || bFidoEnabled ? "Choose another encryption method before saving."
+                        : "Saving is unavailable in this Vault.")
                 : "Required recipient certificates are included on every save and can decrypt independently.";
             UpdateRecoveryNotice();
-            oPrincipalPanel.Visibility = bPrincipals && bDpapiNgEnabled ? Visibility.Visible : Visibility.Collapsed;
+            oPrincipalPanel.Visibility = bPrincipals ? Visibility.Visible : Visibility.Collapsed;
             oCertificatePanel.Visibility = bCertificates && bCertificatesEnabled
                 ? Visibility.Visible : Visibility.Collapsed;
             oFidoPanel.Visibility = bFido ? Visibility.Visible : Visibility.Collapsed;

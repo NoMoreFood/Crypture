@@ -385,17 +385,28 @@ internal static partial class RegressionTests
                 "Loaded mandatory recipient and FIDO2 key independently decrypt the saved item");
             oEditor.Close();
             oEditor = null;
-            oSettings["AutomaticallyAddedCertificatesList"] = new StringCollection();
 
-            // Unavailable, disabled, and SQL Server contexts must retain their capability restrictions.
+            // Required certificates rule out Windows protection even when the feature is enabled.
+            oSettings["EnableDpapiNgProtection"] = true;
+            oEditor = CreateEditor();
+            Check(oEditor.oProtectionMode.SelectedIndex == 2 && !oEditor.oDpapiNgProtection.IsEnabled &&
+                oEditor.oSaveItemButton.IsEnabled, "Required recipients select the only usable method, FIDO2");
+            oEditor.Close();
+            oEditor = null;
             FidoNative.ReadApiVersion = () => 1;
             oLoading = oBrowser.LoadVaultAsync(oFile, false);
             PumpUntil(() => oLoading.IsCompleted);
             Check(oLoading.GetAwaiter().GetResult() &&
                 !((RibbonButton)oBrowser.FindName("oAddItemButton")).IsEnabled,
-                "FIDO-only Vault disables item creation when WebAuthn is unsupported");
+                "A mandatory certificate policy disables creation when no permitted method is available");
 
             // Open the real selector with an unsupported session and retain usable Windows protection.
+            oSettings["AutomaticallyAddedCertificatesList"] = new StringCollection();
+            oSettings["EnableDpapiNgProtection"] = false;
+            oLoading = oBrowser.LoadVaultAsync(oFile, false);
+            PumpUntil(() => oLoading.IsCompleted);
+            Check(oLoading.GetAwaiter().GetResult() && !oBrowser.oAddItemButton.IsEnabled,
+                "FIDO-only Vault disables item creation when WebAuthn is unsupported");
             oSettings["EnableDpapiNgProtection"] = true;
             oEditor = CreateEditor();
             oEditor.Width = 920;
@@ -438,6 +449,10 @@ internal static partial class RegressionTests
             oBrowser.ApplyVault(oSql, oView, true);
             Check(!((RibbonButton)oBrowser.FindName("oAddItemButton")).IsEnabled,
                 "FIDO-only settings cannot enable item creation for a SQL Server Vault");
+            oSettings["EnableDpapiNgProtection"] = true;
+            oBrowser.ApplyVault(oSql, oView, true);
+            Check(oBrowser.oAddItemButton.IsEnabled == PrincipalProtection.IsDomainJoined,
+                "Windows-only SQL Server drafts require domain membership");
             oEditor = CreateEditor();
             Check(((ComboBoxItem)oEditor.FindName("oFidoProtection")).Visibility == Visibility.Collapsed &&
                 !((ComboBoxItem)oEditor.FindName("oFidoProtection")).IsEnabled &&

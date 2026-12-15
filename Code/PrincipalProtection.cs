@@ -67,6 +67,12 @@ namespace Crypture
         // NCrypt suppresses provider UI during protect and unprotect operations.
         private const int SilentOperationFlag = 0x40;
 
+        // Windows protection cannot include mandatory certificates or use local scopes on SQL Server.
+        internal static bool IsEnabled(IVaultStorage oStorage) =>
+            Properties.Settings.Default.EnableDpapiNgProtection &&
+            Properties.Settings.Default.AutomaticallyAddedCertificatesList is not { Count: > 0 } &&
+            (!oStorage.IsSqlServer || IsDomainJoined);
+
         internal static bool IsDomainJoined
         {
             get
