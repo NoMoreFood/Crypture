@@ -979,28 +979,17 @@ internal static partial class RegressionTests
                 "FROM [dbo].[User] WHERE [Sid] = @sid; " +
                 "DECLARE @nonce binary(12) = 0x01, @tag binary(16) = 0x01; " +
                 "DECLARE @newId bigint = 0; EXEC [dbo].[SaveItem] @itemId = @newId OUTPUT, " +
-                "@expectedRowVersion = NULL, @label = N'Forged modifier', @itemType = N'text', " +
+                "@expectedRowVersion = NULL, @label = N'Role item', @itemType = N'text', " +
                 "@modifiedBy = @otherId, @cipherText = 0x01, @cipherVector = @nonce, @cipherParams = 3, " +
                 "@contentSuite = 1, @authenticationTag = @tag, @protectionDescriptor = NULL, " +
-                "@protectedKey = NULL, @signature = NULL, @recipients = @r";
+                "@protectedKey = NULL, @signature = NULL, @recipients = @r; SELECT @newId";
             oCommand.Parameters.AddWithValue("@sid", sCurrentSid);
-            oCommand.Parameters.AddWithValue("@otherId", nOtherUserId);
+            SqlParameter oModifier = oCommand.Parameters.AddWithValue("@otherId", nOtherUserId);
             bool bModifierRejected = false;
             try { oCommand.ExecuteNonQuery(); }
             catch (SqlException oError) when (oError.Number == 50016) { bModifierRejected = true; }
             Check(bModifierRejected, "Domain role cannot attribute an item to another Windows identity");
-            oCommand.Parameters.Clear();
-            oCommand.CommandText = "DECLARE @r [dbo].[EncryptedRecipient]; " +
-                "INSERT INTO @r ([UserId], [CipherKey], [CipherParams], [Signature]) " +
-                "SELECT TOP (1) [UserId], CONVERT(binary(8), 0x01), 3, CONVERT(binary(32), 0x01) " +
-                "FROM [dbo].[User] WHERE [Sid] = @sid; " +
-                "DECLARE @nonce binary(12) = 0x01, @tag binary(16) = 0x01; " +
-                "DECLARE @newId bigint = 0; EXEC [dbo].[SaveItem] @itemId = @newId OUTPUT, " +
-                "@expectedRowVersion = NULL, @label = N'Role item', @itemType = N'text', " +
-                "@modifiedBy = NULL, @cipherText = 0x01, @cipherVector = @nonce, @cipherParams = 3, " +
-                "@contentSuite = 1, @authenticationTag = @tag, @protectionDescriptor = NULL, " +
-                "@protectedKey = NULL, @signature = NULL, @recipients = @r; SELECT @newId";
-            oCommand.Parameters.AddWithValue("@sid", sCurrentSid);
+            oModifier.Value = DBNull.Value;
             long nRoleItem = (long)oCommand.ExecuteScalar();
             Check(nRoleItem > nItemId, "Domain role can save an affiliated item through the procedure");
             oCommand.Parameters.Clear();
