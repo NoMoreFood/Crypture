@@ -272,13 +272,8 @@ internal static partial class RegressionTests
         {
             // Exercise the asynchronous save handler through its busy-state cleanup and window close.
             oEditor = CreateEditor();
-            oEditor.Left = -20000;
-            oEditor.Top = -20000;
-            oEditor.WindowStartupLocation = WindowStartupLocation.Manual;
-            oEditor.ShowActivated = false;
-            oEditor.ShowInTaskbar = false;
-            oEditor.Show();
-            PumpUntil(() => oEditor.IsLoaded && oEditor.CertificateLoading.IsCompleted);
+            ShowOffscreen(oEditor);
+            PumpUntil(() => oEditor.CertificateLoading.IsCompleted);
             ((TextBox)oEditor.FindName("oItemLabel")).Text = "SQL Server editor save";
             ((TextBox)oEditor.FindName("oItemData")).Text = "Saved through the SQL Server editor";
             ((ComboBox)oEditor.FindName("oProtectionMode")).SelectedIndex = 1;

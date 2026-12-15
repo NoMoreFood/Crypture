@@ -39,13 +39,8 @@ internal static partial class RegressionTests
         {
             // Save formatted content through the editor and reopen the encrypted Vault item.
             oDraft = CreateEditor();
-            oDraft.Left = -20000;
-            oDraft.Top = -20000;
-            oDraft.WindowStartupLocation = WindowStartupLocation.Manual;
-            oDraft.ShowActivated = false;
-            oDraft.ShowInTaskbar = false;
-            oDraft.Show();
-            PumpUntil(() => oDraft.IsLoaded && oDraft.CertificateLoading.IsCompleted);
+            ShowOffscreen(oDraft);
+            PumpUntil(() => oDraft.CertificateLoading.IsCompleted);
             ((TextBox)oDraft.FindName("oItemLabel")).Text = "Saved rich text";
             ((ComboBox)oDraft.FindName("oItemTypeSelector")).SelectedIndex = 1;
             ((ComboBox)oDraft.FindName("oProtectionMode")).SelectedIndex = 0;
@@ -66,13 +61,7 @@ internal static partial class RegressionTests
             using (CryptureEntities oContext = new CryptureEntities())
                 nItemId = oContext.Items.Single().ItemId;
             oSaved = CreateEditor(LoadItem(nItemId));
-            oSaved.Left = -20000;
-            oSaved.Top = -20000;
-            oSaved.WindowStartupLocation = WindowStartupLocation.Manual;
-            oSaved.ShowActivated = false;
-            oSaved.ShowInTaskbar = false;
-            oSaved.Show();
-            PumpUntil(() => oSaved.IsLoaded);
+            ShowOffscreen(oSaved);
             oSaved.oLoadItemButton_Click(null, new RoutedEventArgs());
             RichTextBox oReopened = (RichTextBox)oSaved.FindName("oRichItemData");
             PumpUntil(() => oReopened.IsVisible);

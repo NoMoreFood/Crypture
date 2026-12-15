@@ -200,13 +200,8 @@ internal static partial class RegressionTests
             long nId;
             using (CryptureEntities oContext = new CryptureEntities()) nId = oContext.Items.Single().ItemId;
             oEditor = CreateEditor(LoadItem(nId));
-            oEditor.Left = -20000;
-            oEditor.Top = -20000;
-            oEditor.WindowStartupLocation = WindowStartupLocation.Manual;
-            oEditor.ShowActivated = false;
-            oEditor.ShowInTaskbar = false;
-            oEditor.Show();
-            PumpUntil(() => oEditor.IsLoaded && oEditor.CertificateLoading.IsCompleted);
+            ShowOffscreen(oEditor);
+            PumpUntil(() => oEditor.CertificateLoading.IsCompleted);
             ComboBox oMode = (ComboBox)oEditor.FindName("oProtectionMode");
             StackPanel oPanel = (StackPanel)oEditor.FindName("oFidoPanel");
             Button oRecovery = (Button)oEditor.FindName("oFidoRecoveryButton");
@@ -271,10 +266,7 @@ internal static partial class RegressionTests
                 FidoNative.ReadApiVersion = () => bSupported ? 4 : 0;
                 Crypture.Properties.Settings.Default["EnableFidoProtection"] = !bSupported;
                 oEditor = CreateEditor(new Item { ItemId = nId });
-                oEditor.Left = oEditor.Top = -20000;
-                oEditor.WindowStartupLocation = WindowStartupLocation.Manual;
-                oEditor.ShowActivated = oEditor.ShowInTaskbar = false;
-                oEditor.Show();
+                ShowOffscreen(oEditor);
                 ComboBoxItem oFido = (ComboBoxItem)oEditor.FindName("oFidoProtection");
                 oRecovery = (Button)oEditor.FindName("oFidoRecoveryButton");
                 Check(oFido.Visibility == Visibility.Visible && !oFido.IsEnabled && oRecovery.IsVisible &&
@@ -334,13 +326,8 @@ internal static partial class RegressionTests
             SqliteVaultStorage oFile = new SqliteVaultStorage(Path.Combine(sDirectory, "fido-configuration.cryptdb"));
             oFile.Create();
             CryptureEntities.Storage = oFile;
-            oBrowser = new ItemBrowser
-            {
-                Left = -20000, Top = -20000, WindowStartupLocation = WindowStartupLocation.Manual,
-                ShowActivated = false, ShowInTaskbar = false
-            };
-            oBrowser.Show();
-            PumpUntil(() => oBrowser.IsLoaded);
+            oBrowser = new ItemBrowser();
+            ShowOffscreen(oBrowser);
             Task<bool> oLoading = oBrowser.LoadVaultAsync(oFile, false);
             PumpUntil(() => oLoading.IsCompleted);
             Check(oLoading.GetAwaiter().GetResult() &&
@@ -412,13 +399,7 @@ internal static partial class RegressionTests
             oSettings["EnableDpapiNgProtection"] = true;
             oEditor = CreateEditor();
             oEditor.Width = 920;
-            oEditor.Left = -20000;
-            oEditor.Top = -20000;
-            oEditor.WindowStartupLocation = WindowStartupLocation.Manual;
-            oEditor.ShowActivated = false;
-            oEditor.ShowInTaskbar = false;
-            oEditor.Show();
-            PumpUntil(() => oEditor.IsLoaded);
+            ShowOffscreen(oEditor);
             ComboBox oMode = (ComboBox)oEditor.FindName("oProtectionMode");
             ComboBoxItem oFido = (ComboBoxItem)oEditor.FindName("oFidoProtection");
             oMode.IsDropDownOpen = true;

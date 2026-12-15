@@ -536,11 +536,8 @@ internal static partial class RegressionTests
             {
                 SetRecoveryConfig(sDescriptor, null);
                 oEditor = CreateEditor();
-                oEditor.Left = oEditor.Top = -20000;
-                oEditor.WindowStartupLocation = WindowStartupLocation.Manual;
-                oEditor.ShowActivated = oEditor.ShowInTaskbar = false;
-                oEditor.Show();
-                PumpUntil(() => oEditor.IsLoaded && oEditor.CertificateLoading.IsCompleted);
+                ShowOffscreen(oEditor);
+                PumpUntil(() => oEditor.CertificateLoading.IsCompleted);
                 TextBlock oNotice = (TextBlock)oEditor.FindName("oRecoveryNotice");
                 StackPanel oPane = (StackPanel)oNotice.Parent;
                 Check(oNotice.IsVisible && oPane.Children[oPane.Children.Count - 1] == oNotice &&

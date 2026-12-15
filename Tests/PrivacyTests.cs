@@ -11,11 +11,7 @@ internal static partial class RegressionTests
 {
     private static void TestPrivacyConcealment(ItemEditor oEditor)
     {
-        oEditor.Left = oEditor.Top = -20000;
-        oEditor.WindowStartupLocation = WindowStartupLocation.Manual;
-        oEditor.ShowActivated = oEditor.ShowInTaskbar = false;
-        oEditor.Show();
-        PumpUntil(() => oEditor.IsLoaded);
+        ShowOffscreen(oEditor);
         Border oShield = (Border)oEditor.FindName("oPrivacyShield");
         TextBox oContent = (TextBox)oEditor.FindName("oItemData");
         Ribbon oRibbon = (Ribbon)oEditor.FindName("ribbon");
@@ -65,14 +61,8 @@ internal static partial class RegressionTests
         PasswordGenerator oGenerator = null;
         try
         {
-            oGenerator = new PasswordGenerator
-            {
-                Width = 520, Height = 600, Left = -20000, Top = -20000,
-                WindowStartupLocation = WindowStartupLocation.Manual,
-                ShowActivated = false, ShowInTaskbar = false
-            };
-            oGenerator.Show();
-            PumpUntil(() => oGenerator.IsLoaded);
+            oGenerator = new PasswordGenerator { Width = 520, Height = 600 };
+            ShowOffscreen(oGenerator);
             oGenerator.oGenerateButton_Click(null, null);
             TextBox oPassword = (TextBox)oGenerator.FindName("oGeneratedPassword");
             string sPassword = oPassword.Text;

@@ -428,10 +428,7 @@ internal static partial class RegressionTests
             VaultHealthWindow oHealth = Keep(new VaultHealthWindow(sVault));
             oSettings.RecentVaults = new StringCollection();
             oSettings.LastVault = "";
-            oBrowser.WindowStartupLocation = WindowStartupLocation.Manual;
-            oBrowser.Left = oBrowser.Top = -20000;
-            oBrowser.ShowActivated = oBrowser.ShowInTaskbar = false;
-            oBrowser.Show();
+            ShowOffscreen(oBrowser);
             oBrowser.UpdateLayout();
             Check(((CheckBox)oBrowser.FindName("oHideAccessible")).IsChecked == true,
                 "The browser filter initializes from configuration");
@@ -464,10 +461,7 @@ internal static partial class RegressionTests
             Check(oEscrowPanel.Visibility == Visibility.Visible &&
                 ((Button)oSqlDialog.FindName("oConnect")).Content.ToString() == "_Create",
                 "SQL Server creation prompts for the escrow identity");
-            oSqlDialog.WindowStartupLocation = WindowStartupLocation.Manual;
-            oSqlDialog.Left = oSqlDialog.Top = -20000;
-            oSqlDialog.ShowActivated = oSqlDialog.ShowInTaskbar = false;
-            oSqlDialog.Show();
+            ShowOffscreen(oSqlDialog);
             oSqlDialog.UpdateLayout();
             Grid oSqlLayout = (Grid)oSqlDialog.Content;
             Button oSqlCreate = (Button)oSqlDialog.FindName("oConnect");

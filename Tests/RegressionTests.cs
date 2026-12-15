@@ -22,6 +22,24 @@ internal static partial class RegressionTests
 {
     private static int nChecks;
 
+    private static Application CreateTestApplication() => new Application
+    {
+        ShutdownMode = ShutdownMode.OnExplicitShutdown,
+        Resources = new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/Crypture;component/Themes/Controls.xaml")
+        }
+    };
+
+    private static void ShowOffscreen(Window oWindow)
+    {
+        oWindow.Left = oWindow.Top = -20000;
+        oWindow.WindowStartupLocation = WindowStartupLocation.Manual;
+        oWindow.ShowActivated = oWindow.ShowInTaskbar = false;
+        oWindow.Show();
+        PumpUntil(() => oWindow.IsLoaded);
+    }
+
     private static ItemEditor CreateEditor(Item oItem = null)
     {
         var oLoading = Application.Current.Dispatcher.InvokeAsync(() => ItemEditor.CreateAsync(oItem)).Task.Unwrap();
@@ -111,11 +129,7 @@ internal static partial class RegressionTests
                 Environment.GetEnvironmentVariable("CRYPTURE_TEST_UI_ONLY") == "1" ||
                 Environment.GetEnvironmentVariable("CRYPTURE_TEST_POPUP_ONLY") == "1")
             {
-                Application oApplication = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                oApplication.Resources = new ResourceDictionary
-                {
-                    Source = new Uri("pack://application:,,,/Crypture;component/Themes/Controls.xaml", UriKind.Absolute)
-                };
+                Application oApplication = CreateTestApplication();
                 try
                 {
                     if (Environment.GetEnvironmentVariable("CRYPTURE_TEST_UI_ONLY") == "1")
@@ -154,12 +168,7 @@ internal static partial class RegressionTests
                 if (Environment.GetEnvironmentVariable("CRYPTURE_TEST_FIDO_ONLY") == "1")
                 {
                     TestFidoEncryption(sDirectory, oCert);
-                    Application oApplication = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                    oApplication.Resources = new ResourceDictionary
-                    {
-                        Source = new Uri("pack://application:,,,/Crypture;component/Themes/Controls.xaml",
-                            UriKind.Absolute)
-                    };
+                    Application oApplication = CreateTestApplication();
                     try
                     {
                         TestFidoEditor(sDirectory);
@@ -171,12 +180,7 @@ internal static partial class RegressionTests
                 }
                 if (Environment.GetEnvironmentVariable("CRYPTURE_TEST_SQLSERVER_ONLY") == "1")
                 {
-                    Application oApplication = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                    oApplication.Resources = new ResourceDictionary
-                    {
-                        Source = new Uri("pack://application:,,,/Crypture;component/Themes/Controls.xaml",
-                            UriKind.Absolute)
-                    };
+                    Application oApplication = CreateTestApplication();
                     try { TestSqlServerBackend(sDirectory, oCert, oOtherCert); }
                     finally { oApplication.Shutdown(); }
                     Console.WriteLine("Completed " + nChecks + " SQL Server regression checks.");
@@ -829,11 +833,7 @@ internal static partial class RegressionTests
 
     private static void TestVaultIntegration(Item oItem, string sDirectory)
     {
-        Application oApplication = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        oApplication.Resources = new ResourceDictionary
-        {
-            Source = new Uri("pack://application:,,,/Crypture;component/Themes/Controls.xaml", UriKind.Absolute)
-        };
+        Application oApplication = CreateTestApplication();
         string sDatabase = Path.Combine(sDirectory, "Vault ; \u00e9.cryptdb");
         ItemEditor oEditor = null;
         ItemBrowser oBrowser = null;
@@ -863,14 +863,8 @@ internal static partial class RegressionTests
 
             // Exercise the recipient list through WPF layout with more than one certificate.
             oEditor = CreateEditor(oItem);
-            oEditor.Left = -20000;
-            oEditor.Top = -20000;
-            oEditor.WindowStartupLocation = WindowStartupLocation.Manual;
-            oEditor.ShowActivated = false;
-            oEditor.ShowInTaskbar = false;
             oEditor.UserListSelected.Add(new User { Certificate = oEditor.UserListSelected.Single().Certificate });
-            oEditor.Show();
-            PumpUntil(() => oEditor.IsLoaded);
+            ShowOffscreen(oEditor);
             Check(oEditor.UserListSelected.Count == 2, "Editor displays multiple certificate recipients");
             CheckItemDateDisplay(oEditor);
             oEditor.UserListSelected.RemoveAt(1);
@@ -1266,17 +1260,11 @@ internal static partial class RegressionTests
     {
         string sConnection = CryptureEntities.ConnectionString;
         CryptureEntities.ConnectionString = "";
-        PasswordGenerator oGenerator = new PasswordGenerator
-        {
-            Width = 520, Height = 600, Left = -20000, Top = -20000,
-            WindowStartupLocation = WindowStartupLocation.Manual,
-            ShowActivated = false, ShowInTaskbar = false
-        };
+        PasswordGenerator oGenerator = new PasswordGenerator { Width = 520, Height = 600 };
         try
         {
             // Exercise the real scroll viewport at minimum size with normal and enlarged text.
-            oGenerator.Show();
-            PumpUntil(() => oGenerator.IsLoaded);
+            ShowOffscreen(oGenerator);
             ScrollViewer oScroll = (ScrollViewer)((Grid)oGenerator.Content).Children[0];
             Border oResult = (Border)oGenerator.FindName("oPasswordResult");
             TextBox oPassword = (TextBox)oGenerator.FindName("oGeneratedPassword");

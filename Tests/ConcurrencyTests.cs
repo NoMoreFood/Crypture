@@ -447,12 +447,7 @@ internal static partial class RegressionTests
                 ItemBrowser oBrowser = null;
                 if (sRole == "browser")
                 {
-                    new Application
-                    {
-                        ShutdownMode = ShutdownMode.OnExplicitShutdown,
-                        Resources = new ResourceDictionary
-                            { Source = new Uri("pack://application:,,,/Crypture;component/Themes/Controls.xaml") }
-                    };
+                    CreateTestApplication();
                     App.ApplyTheme(false);
                     oBrowser = new ItemBrowser();
                 }
