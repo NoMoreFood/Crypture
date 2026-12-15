@@ -2,10 +2,33 @@ using System;
 using System.Linq;
 using System.Security.Principal;
 using System.Threading;
+using System.Threading.Tasks;
 using Crypture;
 
 internal static partial class RegressionTests
 {
+    private static void TestDirectorySelection()
+    {
+        // Editing a search must invalidate its selected recipient before it can be added.
+        DirectoryAccount oAccount = new("Alex", "alex@example.test", "User", "example.test",
+            "S-1-5-21-1-2-3-1000", "CN=Alex,DC=example,DC=test", []);
+        DirectoryPicker oPicker = new(oFind: (_, _, _) => new("example.test", [oAccount], false));
+        try
+        {
+            ShowOffscreen(oPicker);
+            oPicker.oQuery.Text = "Alex";
+            var oSearch = oPicker.Dispatcher.InvokeAsync(oPicker.SearchAsync).Task.Unwrap();
+            PumpUntil(() => oSearch.IsCompleted);
+            oSearch.GetAwaiter().GetResult();
+            oPicker.oResults.SelectedIndex = 0;
+            Check(oPicker.oAddButton.IsEnabled, "A matching directory recipient can be added");
+            oPicker.oQuery.Clear();
+            Check(!oPicker.oAddButton.IsEnabled && oPicker.oResults.Items.Count == 0,
+                "Clearing a directory search also clears the previous selection");
+        }
+        finally { oPicker.Close(); }
+    }
+
     private static void TestDirectoryResolution()
     {
         // Check real Windows resolution and filter inputs that would otherwise broaden an LDAP search.

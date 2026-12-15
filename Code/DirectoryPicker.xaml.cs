@@ -149,6 +149,11 @@ namespace Crypture
             bUsersOnly = bCertificates;
             nSelectionLimit = nLimit;
             oSearch = oFind ?? ((s, b, t) => ForestDirectory.Search(s, b, t));
+            oQuery.TextChanged += (s, e) =>
+            {
+                oResults.ItemsSource = null;
+                oStatus.Text = "";
+            };
             if (bCertificates) Title = oHeading.Text = "Choose Certificate Owners";
             oQuery.Focus();
         }
