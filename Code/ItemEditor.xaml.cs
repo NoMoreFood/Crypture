@@ -372,118 +372,92 @@ namespace Crypture
 
             // A session lock can clear the editor while the confirmation dialog is open.
             if (!bEditing) return;
-            bool bSaved = false;
-            SetBusy(true, "Encrypting and saving...");
-            try
+            await RunBusyAsync("Encrypting and saving...", async () =>
             {
-                bSaved = await Utilities.TryOperationAsync(this, async () =>
+                if (String.IsNullOrWhiteSpace(ThisItem.Label))
+                    throw new InvalidOperationException("Enter an item label before saving.");
+
+                // Apply the text filter to visible content in either secret-text format.
+                if (ThisItem.ItemType is "text" or "richtext" &&
+                    !String.IsNullOrWhiteSpace(Properties.Settings.Default.ItemTextExpressionFilter) &&
+                    !Regex.IsMatch(ThisItem.ItemType == "richtext"
+                        ? Utilities.GetRichText(oRichItemData) : oItemData.Text,
+                        Properties.Settings.Default.ItemTextExpressionFilter,
+                        RegexOptions.None, TimeSpan.FromSeconds(2)))
+                    throw new InvalidOperationException(
+                        "The item text provided does not satisfy the content filter.");
+
+                string sDescriptor = null;
+                bool bFido = oProtectionMode.SelectedIndex == FidoProtectionIndex;
+                if (oProtectionMode.SelectedIndex == UserProtectionIndex)
                 {
-                    if (String.IsNullOrWhiteSpace(ThisItem.Label))
-                        throw new InvalidOperationException("Enter an item label before saving.");
-
-                    // Apply the text filter to visible content in either secret-text format.
-                    if (ThisItem.ItemType is "text" or "richtext" &&
-                        !String.IsNullOrWhiteSpace(Properties.Settings.Default.ItemTextExpressionFilter) &&
-                        !Regex.IsMatch(ThisItem.ItemType == "richtext"
-                            ? Utilities.GetRichText(oRichItemData) : oItemData.Text,
-                            Properties.Settings.Default.ItemTextExpressionFilter,
-                            RegexOptions.None, TimeSpan.FromSeconds(2)))
-                        throw new InvalidOperationException(
-                            "The item text provided does not satisfy the content filter.");
-
-                    string sDescriptor = null;
-                    bool bFido = oProtectionMode.SelectedIndex == FidoProtectionIndex;
-                    if (oProtectionMode.SelectedIndex == UserProtectionIndex)
+                    if (oPrincipalScope.SelectedIndex == DomainScopeIndex &&
+                        !String.IsNullOrWhiteSpace(oPrincipalName.Text))
+                        throw new InvalidOperationException("Add the entered account to the recipient list, " +
+                            "or clear the account field before saving.");
+                    sDescriptor = oPrincipalScope.SelectedIndex == LocalUserScopeIndex
+                        ? PrincipalProtection.LocalUserDescriptor
+                        : oPrincipalScope.SelectedIndex == LocalMachineScopeIndex
+                        ? PrincipalProtection.LocalMachineDescriptor
+                        : PrincipalProtection.CreateDescriptor(PrincipalList,
+                            oPrincipalMatch.SelectedIndex == AllPrincipalsIndex);
+                }
+                else
+                {
+                    foreach (byte[] oRequired in oRequiredCertificates)
                     {
-                        if (oRequiredCertificates.Count != 0)
+                        User oUser = UserList.FirstOrDefault(u => u.Certificate.SequenceEqual(oRequired));
+                        if (oUser == null)
                             throw new InvalidOperationException(
-                                "Required recipient certificates are configured. Use Certificate Based" +
-                                (bFidoEnabled ? " or FIDO2" : "") + " encryption or ask the administrator " +
-                                "to update that configuration.");
-                        if (oPrincipalScope.SelectedIndex == DomainScopeIndex &&
-                            !String.IsNullOrWhiteSpace(oPrincipalName.Text))
-                            throw new InvalidOperationException("Add the entered account to the recipient list, " +
-                                "or clear the account field before saving.");
-                        sDescriptor = oPrincipalScope.SelectedIndex == LocalUserScopeIndex
-                            ? PrincipalProtection.LocalUserDescriptor
-                            : oPrincipalScope.SelectedIndex == LocalMachineScopeIndex
-                            ? PrincipalProtection.LocalMachineDescriptor
-                            : PrincipalProtection.CreateDescriptor(PrincipalList,
-                                oPrincipalMatch.SelectedIndex == AllPrincipalsIndex);
+                                "A required certificate is missing. Reopen the Vault.");
+                        if (!UserListSelected.Contains(oUser)) UserListSelected.Add(oUser);
                     }
-                    else
+
+                    // error if there are no selected users
+                    if (!bFido && UserListSelected.Count == 0 &&
+                        RecoveryPolicy.ReadForStorage(CryptureEntities.Storage).Certificate == null)
+                        throw new InvalidOperationException(
+                            "Select at least one recipient using Choose Recipients.");
+                }
+                List<User> oRecipients = sDescriptor == null
+                    ? UserListSelected.Where(u => !bFido || IsRequired(u)).ToList() : [];
+                IntPtr hOwner = bFido ? new WindowInteropHelper(this).EnsureHandle() : IntPtr.Zero;
+                if (bFido) oItemStatus.Text = "Complete the security key PIN and touch prompts...";
+                byte[] oPlainText = ThisItem.ItemType switch
+                {
+                    "text" => Encoding.Unicode.GetBytes(oItemData.Text),
+                    "richtext" => SaveRichText(),
+                    "totp" => Encoding.UTF8.GetBytes(oTotpPanel.ReadUri()),
+                    _ => BinaryItemData
+                };
+                try
+                {
+                    // verify the selected users
+                    await Task.Run(() =>
                     {
-                        foreach (byte[] oRequired in oRequiredCertificates)
+                        foreach (User oUser in oRecipients)
                         {
-                            User oUser = UserList.FirstOrDefault(u => u.Certificate.SequenceEqual(oRequired));
-                            if (oUser == null)
-                                throw new InvalidOperationException(
-                                    "A required certificate is missing. Reopen the Vault.");
-                            if (!UserListSelected.Contains(oUser)) UserListSelected.Add(oUser);
+                            using X509Certificate2 oCert = X509CertificateLoader.LoadCertificate(oUser.Certificate);
+                            if (!CertificateOperations.CheckCertificateStatus(oCert))
+                                throw new InvalidOperationException("The certificate for '" + oUser.Name +
+                                    "' is not valid for encryption. Review the sharing list " +
+                                    "and certificate settings.");
                         }
 
-                        // error if there are no selected users
-                        if (!bFido && UserListSelected.Count == 0 &&
-                            RecoveryPolicy.ReadForStorage(CryptureEntities.Storage).Certificate == null)
-                            throw new InvalidOperationException(
-                                "Select at least one recipient using Choose Recipients.");
-                    }
-                    List<User> oRecipients = UserListSelected.Where(u => !bFido || IsRequired(u)).ToList();
-                    IntPtr hOwner = bFido ? new WindowInteropHelper(this).EnsureHandle() : IntPtr.Zero;
-                    if (bFido) oItemStatus.Text = "Complete the security key PIN and touch prompts...";
-                    byte[] oPlainText = ThisItem.ItemType switch
-                    {
-                        "text" => Encoding.Unicode.GetBytes(oItemData.Text),
-                        "richtext" => SaveRichText(),
-                        "totp" => Encoding.UTF8.GetBytes(oTotpPanel.ReadUri()),
-                        _ => BinaryItemData
-                    };
-                    try
-                    {
-                        // verify the selected users
-                        await Task.Run(() =>
-                        {
-                            if (sDescriptor == null)
-                            {
-                                foreach (User oUser in oRecipients)
-                                {
-                                    using (X509Certificate2 oCert = X509CertificateLoader.LoadCertificate(
-                                        oUser.Certificate))
-                                    {
-                                        if (!CertificateOperations.CheckCertificateStatus(oCert))
-                                            throw new InvalidOperationException("The certificate for '" + oUser.Name +
-                                                "' is not valid for encryption. Review the sharing list " +
-                                                "and certificate settings.");
-                                    }
-                                }
-                            }
-
-                            // Complete hardware prompts before taking the Vault's write lock.
-                            if (bFido && oFidoCredentialId == null)
-                                oFidoCredentialId = FidoNative.CreateCredential(hOwner);
-                            using FidoKeyAccess oFidoKey = bFido ? FidoNative.Open(hOwner, oFidoCredentialId,
-                                RandomNumberGenerator.GetBytes(FidoKeyProtection.SaltBytes)) : null;
-                            DatabaseOperations.SaveItem(ThisItem, oPlainText, oRecipients, sDescriptor, oFidoKey);
-                        });
-                    }
-                    finally
-                    {
-                        if (!ThisItem.IsFile && oPlainText != null)
-                            Array.Clear(oPlainText, 0, oPlainText.Length);
-                    }
-                });
-            }
-            finally
-            {
-                // A successful save closes the editor without refreshing its draft model.
-                if (bSaved) bBusy = false;
-                else SetBusy(false);
-            }
-            if (!bSaved) return;
-
-            // close and return to calling dialog
-            bCompleted = true;
-            Close();
+                        // Complete hardware prompts before taking the Vault's write lock.
+                        if (bFido && oFidoCredentialId == null)
+                            oFidoCredentialId = FidoNative.CreateCredential(hOwner);
+                        using FidoKeyAccess oFidoKey = bFido ? FidoNative.Open(hOwner, oFidoCredentialId,
+                            RandomNumberGenerator.GetBytes(FidoKeyProtection.SaltBytes)) : null;
+                        DatabaseOperations.SaveItem(ThisItem, oPlainText, oRecipients, sDescriptor, oFidoKey);
+                    });
+                }
+                finally
+                {
+                    if (!ThisItem.IsFile && oPlainText != null)
+                        Array.Clear(oPlainText, 0, oPlainText.Length);
+                }
+            }, bCloseOnSuccess: true);
         }
 
         internal byte[] SaveRichText()
@@ -626,12 +600,21 @@ namespace Crypture
             });
         }
 
-        private async Task RunBusyAsync(string sStatus, Func<Task> oOperation)
+        private async Task RunBusyAsync(string sStatus, Func<Task> oOperation, bool bCloseOnSuccess = false)
         {
-            // Restore controls and apply deferred concealment after every outcome.
+            // A successful save or removal closes the editor without refreshing its draft model.
             SetBusy(true, sStatus);
-            try { await Utilities.TryOperationAsync(this, oOperation); }
-            finally { SetBusy(false); }
+            try
+            {
+                if (!await Utilities.TryOperationAsync(this, oOperation) || !bCloseOnSuccess) return;
+                bCompleted = true;
+                bBusy = false;
+                Close();
+            }
+            finally
+            {
+                if (!bCompleted) SetBusy(false);
+            }
         }
 
         private void SetBusy(bool bEnabled, string sStatus = null)
@@ -926,22 +909,8 @@ namespace Crypture
             if (bBusy || ThisItem.ItemId == 0 || Popup.Show(this,
                 "Are you sure you want to remove this item?", "Removal Confirmation", MessageBoxButton.YesNo,
                 MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            bool bRemoved = false;
-            SetBusy(true, "Removing item...");
-            try
-            {
-                bRemoved = await Utilities.TryOperationAsync(this,
-                    () => Task.Run(() => DatabaseOperations.DeleteItem(ThisItem)));
-            }
-            finally
-            {
-                // A successful removal closes the editor without refreshing its draft model.
-                if (bRemoved) bBusy = false;
-                else SetBusy(false);
-            }
-            if (!bRemoved) return;
-            bCompleted = true;
-            Close();
+            await RunBusyAsync("Removing item...", () => Task.Run(() => DatabaseOperations.DeleteItem(ThisItem)),
+                bCloseOnSuccess: true);
         }
 
         private bool ConfirmDiscard()
