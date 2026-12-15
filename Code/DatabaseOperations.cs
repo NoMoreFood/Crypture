@@ -140,15 +140,7 @@ namespace Crypture
                 oStored.ModifiedBy = sProtectionDescriptor == null && oFidoKey == null ? oItem.ModifiedBy : null;
                 using (WindowsIdentity oIdentity = WindowsIdentity.GetCurrent())
                     oStored.ModifiedByIdentity = oIdentity.Name;
-                if (oStored.Cipher == null) oStored.Cipher = new Cipher();
-                oStored.Cipher.CipherText = oEncrypted.Cipher.CipherText;
-                oStored.Cipher.CipherVector = oEncrypted.Cipher.CipherVector;
-                oStored.Cipher.CipherParams = oEncrypted.Cipher.CipherParams;
-                oStored.Cipher.ContentSuite = oEncrypted.Cipher.ContentSuite;
-                oStored.Cipher.AuthenticationTag = oEncrypted.Cipher.AuthenticationTag;
-                oStored.Cipher.ProtectionDescriptor = oEncrypted.Cipher.ProtectionDescriptor;
-                oStored.Cipher.ProtectedKey = oEncrypted.Cipher.ProtectedKey;
-                oStored.Cipher.Signature = oEncrypted.Cipher.Signature;
+                oStored.Cipher = oEncrypted.Cipher;
                 oContent.Instances.RemoveRange(oStored.Instances.ToList());
                 oStored.Instances.Clear();
                 foreach (Instance oInstance in oEncrypted.Instances)
