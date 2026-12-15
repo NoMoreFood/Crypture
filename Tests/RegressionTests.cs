@@ -609,7 +609,7 @@ internal static partial class RegressionTests
         // Unsupported schemas are rejected without upgrading columns or deleting stored preferences.
         string sUnsupportedDatabase = Path.Combine(sDirectory, "unsupported-schema.cryptdb");
         DatabaseOperations.CreateDatabase(sUnsupportedDatabase,
-            sSchema.Replace("\t[ContentSuite] integer NOT NULL,\r\n", "") +
+            sSchema.Replace("[ContentSuite] integer NOT NULL,", "") +
             "CREATE TABLE PasswordGeneratorSettings (Id integer PRIMARY KEY, MinimumLength integer); " +
             "INSERT INTO PasswordGeneratorSettings VALUES (1, 777);");
         byte[] oUnsupportedOriginal = File.ReadAllBytes(sUnsupportedDatabase);
