@@ -1044,7 +1044,13 @@ internal static partial class RegressionTests
                 oSecret, [oUser, oOtherUser]), "Reject a save after a recipient ID changes certificates");
             Reject(() => DatabaseOperations.RemoveCertificate(oOtherUser),
                 "Reject removal when the displayed certificate has changed");
+            Reject(() => DatabaseOperations.ClaimCertificate(oStorage, oOtherUser),
+                "Reject ownership when the displayed certificate has changed");
+            DatabaseOperations.ClaimCertificate(oStorage, oUser);
             using CryptureEntities oCheck = new CryptureEntities();
+            Check(oCheck.Users.Find(oUser.UserId).Sid == CertificateOperations.CurrentUserSid &&
+                oCheck.Users.Find(oOtherUser.UserId).Sid == null,
+                "Claiming a certificate updates only the identity whose key was checked");
             Check(!oCheck.Items.Any(i => i.Label == "Draft"),
                 "A stale certificate selection leaves no unreadable item");
             Check(oCheck.Instances.Any(i => i.ItemId == nItemId && i.UserId == oOtherUser.UserId),

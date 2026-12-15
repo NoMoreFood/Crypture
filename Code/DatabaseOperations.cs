@@ -158,6 +158,16 @@ namespace Crypture
             }
         }
 
+        internal static void ClaimCertificate(IVaultStorage oStorage, User oSelected)
+        {
+            // Match the certificate checked before confirmation even if the Vault was restored in the meantime.
+            using CryptureEntities oContent = new CryptureEntities(oStorage);
+            string sSid = CertificateOperations.CurrentUserSid;
+            if (oContent.Users.Where(u => u.UserId == oSelected.UserId && u.Certificate == oSelected.Certificate)
+                .ExecuteUpdate(oUpdate => oUpdate.SetProperty(u => u.Sid, sSid)) == 0)
+                throw new InvalidOperationException("This certificate changed or was removed. Refresh the list.");
+        }
+
         internal static void RemoveCertificate(User oSelected)
         {
             RecoveryPolicy oRecovery = RecoveryPolicy.ReadForStorage(CryptureEntities.Storage);

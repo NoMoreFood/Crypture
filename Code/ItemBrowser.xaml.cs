@@ -843,16 +843,8 @@ namespace Crypture
                     "Confirm Ownership Change Request", MessageBoxButton.YesNo,
                     MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
-                // update the ownership on the selected certificate
                 await RunCertificateWorkAsync("Updating certificate...", oCancellation =>
-                {
-                    using CryptureEntities oContent = new CryptureEntities(oStorage);
-                    User oStored = oContent.Users.Find(oUser.UserId);
-                    if (oStored == null)
-                        throw new InvalidOperationException("This certificate has been removed. Refresh the list.");
-                    oStored.Sid = CertificateOperations.CurrentUserSid;
-                    oContent.SaveChanges();
-                });
+                    DatabaseOperations.ClaimCertificate(oStorage, oUser));
                 oRefreshItemButton_Click();
             });
         }
