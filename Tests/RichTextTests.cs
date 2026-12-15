@@ -51,6 +51,19 @@ internal static partial class RegressionTests
             oParagraph.Inlines.Add(new Run("Formatted") { FontWeight = FontWeights.Bold });
             oParagraph.Inlines.Add(new Run(" secret"));
             oContent.Document.Blocks.Add(oParagraph);
+
+            // Cancelling conversion from the authenticator must retain both the active view and formatted draft.
+            oDraft.oItemTypeSelector.SelectedIndex = 2;
+            oDraft.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                Popup oPopup = Application.Current.Windows.OfType<Popup>().Single();
+                PopupButtons(oPopup).Single(b => (MessageBoxResult)b.Tag == MessageBoxResult.No)
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }));
+            oDraft.oItemTypeSelector.SelectedIndex = 0;
+            Check(oDraft.ThisItem.ItemType == "totp" && oDraft.oItemTypeSelector.SelectedIndex == 2,
+                "Cancelling conversion returns to the authenticator");
+            oDraft.oItemTypeSelector.SelectedIndex = 1;
             Check(((RibbonButton)oDraft.FindName("oSaveItemButton")).IsEnabled,
                 "A rich text item can be saved with Windows user protection");
             oDraft.oSaveItemButton_Click(null, new RoutedEventArgs());

@@ -1052,17 +1052,13 @@ namespace Crypture
                 _ => "text"
             };
 
-            // Text-format changes preserve the content while an explicit plain-text conversion removes formatting.
-            if (ThisItem.ItemType == "richtext" && sNewType == "text")
+            // Convert the draft in the other text editor even after visiting the authenticator.
+            if (sNewType == "text" && Utilities.GetRichText(oRichItemData) is { Length: > 0 } sText)
             {
-                string sText = Utilities.GetRichText(oRichItemData);
-                if (sText.Length != 0 && Popup.Show(this,
-                    "Convert to plain text? Formatting will be removed.", "Convert Secret Text",
+                if (Popup.Show(this, "Convert to plain text? Formatting will be removed.", "Convert Secret Text",
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 {
-                    bLoading = true;
-                    oItemTypeSelector.SelectedIndex = RichTextTypeIndex;
-                    bLoading = false;
+                    SetEditingControls(bEditing);
                     return;
                 }
 
@@ -1071,7 +1067,7 @@ namespace Crypture
                 oItemData.Text = sText;
                 oRichItemData.Document.Blocks.Clear();
             }
-            else if (ThisItem.ItemType == "text" && sNewType == "richtext")
+            else if (sNewType == "richtext" && oItemData.Text.Length != 0)
             {
                 oRichItemData.Document.Blocks.Clear();
                 oRichItemData.Document.Blocks.Add(new Paragraph(new Run(oItemData.Text))

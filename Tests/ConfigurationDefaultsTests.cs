@@ -321,6 +321,11 @@ internal static partial class RegressionTests
             ((ComboBox)oFile.FindName("oItemTypeSelector")).SelectedIndex = 0;
             Check(oFile.ThisItem.ItemType == "text",
                 "A file draft can switch to a text secret before attaching a file");
+            oFile.oItemData.Text = "Draft contents";
+            oFile.oItemTypeSelector.SelectedIndex = 2;
+            oFile.oItemTypeSelector.SelectedIndex = 1;
+            Check(Utilities.GetRichText(oFile.oRichItemData) == "Draft contents" && oFile.oItemData.Text == "",
+                "Visiting the authenticator before switching to rich text preserves the text draft");
             oSettings["ShowItemFileUpload"] = false;
             ItemEditor oNoUpload = Keep(CreateEditor());
             Check(oNoUpload.ThisItem.ItemType == "text", "Disabled file uploads override the file-item default");

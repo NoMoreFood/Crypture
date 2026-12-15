@@ -135,6 +135,7 @@ internal static partial class RegressionTests
                     if (Environment.GetEnvironmentVariable("CRYPTURE_TEST_UI_ONLY") == "1")
                     {
                         TestRecoveryNotice(sDirectory);
+                        TestRichTextVaultRoundTrip(sDirectory);
                         TestDirectorySelection();
                         TestCertificateCreator();
                         TestVaultOperations(sDirectory);
