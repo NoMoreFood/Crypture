@@ -139,9 +139,14 @@ namespace Crypture
             }
         }
 
-        private static void ShowError(Window oOwner, Exception oError) => Popup.Show(oOwner,
-            "The operation could not be completed." + Environment.NewLine + Environment.NewLine +
-            oError.GetBaseException().Message, "Crypture", MessageBoxButton.OK, MessageBoxImage.Error);
+        private static void ShowError(Window oOwner, Exception oError)
+        {
+            // Keep the Vault's recovery instructions when they wrap a database error.
+            string sMessage = oError is InvalidOperationException or InvalidDataException
+                ? oError.Message : oError.GetBaseException().Message;
+            Popup.Show(oOwner, "The operation could not be completed." + Environment.NewLine + Environment.NewLine +
+                sMessage, "Crypture", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
 
         internal static byte[] CompressFile(string sPath)
         {

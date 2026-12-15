@@ -117,8 +117,11 @@ internal static partial class RegressionTests
             TestSqlServerRecipientSecurity(oStorage, nItemId, sCurrentSid, oUsers[1].UserId);
             Item oStale = LoadItem(nItemId);
             DatabaseOperations.SaveItem(oLoaded, Encoding.UTF8.GetBytes("second revision"), oUsers);
-            Reject(() => DatabaseOperations.SaveItem(oStale, oPlainText, oUsers),
-                "SQL Server rejects a stale item edit");
+            void SaveStale() => DatabaseOperations.SaveItem(oStale, oPlainText, oUsers);
+            if (Application.Current == null) Reject(SaveStale, "SQL Server rejects a stale item edit");
+            else Check(ReadErrorPopup(() => Utilities.TryOperation(null, SaveStale))
+                .Contains(DatabaseOperations.ChangedBeforeSave),
+                "The SQL Server conflict dialog explains how to keep the unsaved edits");
             Item[] oCompeting = { LoadItem(nItemId), LoadItem(nItemId) };
             using ManualResetEventSlim oStart = new ManualResetEventSlim();
             Task<Exception>[] oSaves = oCompeting.Select((oItem, nIndex) => Task.Run(() =>

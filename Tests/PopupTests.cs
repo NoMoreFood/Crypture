@@ -166,6 +166,19 @@ internal static partial class RegressionTests
         HwndSource.FromHwnd(new WindowInteropHelper(oWindow).Handle).CompositionTarget.BackgroundColor ==
             ((SolidColorBrush)oWindow.Background).Color;
 
+    private static string ReadErrorPopup(Action oShow)
+    {
+        var oRead = Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            Popup oPopup = Application.Current.Windows.OfType<Popup>().Single();
+            string sMessage = oPopup.oMessage.Text;
+            oPopup.Close();
+            return sMessage;
+        }, DispatcherPriority.ApplicationIdle);
+        oShow();
+        return oRead.Result;
+    }
+
     private static MessageBoxResult ExercisePopup(Window oOwner, MessageBoxButton oButtons,
         MessageBoxResult oDefault, Action<Popup> oExercise)
     {

@@ -440,15 +440,8 @@ internal static partial class RegressionTests
                 "Configuration hides the SQL Server ribbon option");
             byte[] oBrowserDefaults = File.ReadAllBytes(sPath);
             Configure(("SqlServerTrustServerCertificate", "mistyped"));
-            string sSqlError = null;
-            var oDismissError = oBrowser.Dispatcher.InvokeAsync(() =>
-            {
-                Popup oError = Application.Current.Windows.OfType<Popup>().Single();
-                sSqlError = ((TextBox)oError.FindName("oMessage")).Text;
-                oError.Close();
-            }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            ((RibbonButton)oBrowser.FindName("oSqlServerButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            oDismissError.Task.GetAwaiter().GetResult();
+            string sSqlError = ReadErrorPopup(() =>
+                oBrowser.oSqlServerButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
             Check(oBrowser.IsVisible && sSqlError.Contains("SqlServerTrustServerCertificate"),
                 "Invalid SQL dialog configuration reports the setting and keeps the browser open");
             File.WriteAllBytes(sPath, oBrowserDefaults);
