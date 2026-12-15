@@ -16,12 +16,11 @@ namespace Crypture
     public partial class TotpPanel : UserControl
     {
         private readonly DispatcherTimer oTimer;
-        internal TotpSecret oSecret;
+        private TotpSecret oSecret;
         private bool bLoading = true;
         private bool bActive;
         private bool bHasSetup;
         private int nQrImport;
-        internal Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.UtcNow;
         internal event EventHandler SettingsChanged;
         internal bool IsImporting { get; private set; }
         internal event EventHandler ImportStateChanged;
@@ -47,6 +46,7 @@ namespace Crypture
 
         internal void SetActive(bool bEnabled)
         {
+            if (bActive == bEnabled) return;
             nQrImport++;
             SetImporting(false);
             bActive = bEnabled;
@@ -172,16 +172,16 @@ namespace Crypture
             RefreshCode();
         }
 
-        internal void RefreshCode()
+        private void RefreshCode()
         {
             string sCode = "";
             double nRemaining = 0;
-            if (bActive && IsEnabled && oSecret != null)
+            if (bActive && IsEnabled && !IsImporting && oSecret != null)
             {
                 try
                 {
                     // Recompute from wall-clock time so sleep, resume, and clock corrections do not drift.
-                    DateTimeOffset oNow = Clock();
+                    DateTimeOffset oNow = DateTimeOffset.UtcNow;
                     sCode = oSecret.GetCode(oNow);
                     nRemaining = oSecret.SecondsRemaining(oNow);
                     oRemainingProgress.Maximum = oSecret.Period;
@@ -213,7 +213,7 @@ namespace Crypture
 
         private void oCopySetup_Click(object sender, RoutedEventArgs e)
         {
-            if (bActive && oSecret != null)
+            if (oCopySetup.IsEnabled)
                 Utilities.TryOperation(Window.GetWindow(this), () => App.CopyProtectedText(oSecret.ToUri()));
         }
 
@@ -298,6 +298,7 @@ namespace Crypture
             IsImporting = bImporting;
             oSetupFields.IsEnabled = !bImporting;
             oQrImportStatus.Text = bImporting ? "Reading QR code..." : "";
+            RefreshCode();
             ImportStateChanged?.Invoke(this, EventArgs.Empty);
         }
 

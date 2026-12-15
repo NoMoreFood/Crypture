@@ -178,6 +178,26 @@ internal static partial class RegressionTests
             using (TotpSecret oValue = TotpPanel.ReadQrImage(oQr))
                 Check(oValue.ToUri() == oPanel.ReadUri(), "QR and setup link imports produce the same authenticator");
 
+            // Neither copying nor saving should use the previous account while a replacement is decoding.
+            using (var oReady = new System.Threading.ManualResetEventSlim())
+            {
+                Task oImport = oPanel.Dispatcher.InvokeAsync(() => oPanel.ImportQrCodeAsync(() =>
+                {
+                    oReady.Wait(TimeSpan.FromSeconds(10));
+                    return new TotpSecret(RfcTotpSecret, "Updated", "alice");
+                })).Task.Unwrap();
+                PumpUntil(() => oPanel.IsImporting || oImport.IsCompleted);
+                oEditor.SetEditingControls(true);
+                bool bBlocked = !oPanel.oCopyCode.IsEnabled && !oPanel.oCopySetup.IsEnabled &&
+                    !oEditor.oSaveItemButton.IsEnabled && oPanel.oCurrentCode.Text.Length == 0;
+                oReady.Set();
+                PumpUntil(() => oImport.IsCompleted);
+                oImport.GetAwaiter().GetResult();
+                Check(bBlocked && oPanel.oCopyCode.IsEnabled && oPanel.oCopySetup.IsEnabled &&
+                    oEditor.oSaveItemButton.IsEnabled && oPanel.oIssuer.Text == "Updated",
+                    "QR replacement hides the previous code and restores actions for the imported account");
+            }
+
             // Import stored setup links through the same panel that saved the user's labels.
             foreach ((string sIssuer, string sAccount) in new[]
             {
