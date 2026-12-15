@@ -20,6 +20,8 @@ internal static partial class RegressionTests
 
         // A saved clean item clears plaintext before the shield can be removed.
         oEditor.SetEditingControls(true);
+        oEditor.oPrincipalName.Text = @"EXAMPLE\Pending";
+        Check(oEditor.bHasChanges, "Typing a pending recipient marks the editor as modified");
         oContent.Text = "Saved secret awaiting concealment";
         byte[] oBuffer = [5, 6, 7];
         oEditor.BinaryItemData = oBuffer;
@@ -33,8 +35,9 @@ internal static partial class RegressionTests
         Check(oShield.Visibility == Visibility.Visible && !oRibbon.IsEnabled && !oPanels.IsEnabled &&
             oPanels.Visibility == Visibility.Collapsed &&
             oShield.ActualWidth >= oRoot.ActualWidth - 1 && oShield.ActualHeight >= oRoot.ActualHeight - 1 &&
-            oContent.Text.Length == 0 && oEditor.BinaryItemData == null && oBuffer.All(b => b == 0),
-            "Concealing a saved item covers the editor and clears decrypted text and binary data");
+            oContent.Text.Length == 0 && oEditor.oPrincipalName.Text.Length == 0 &&
+            oEditor.BinaryItemData == null && oBuffer.All(b => b == 0),
+            "Locking a saved item clears decrypted content and any discarded recipient input");
         oReveal.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(oShield.Visibility == Visibility.Collapsed && oPanels.Visibility == Visibility.Visible &&
             !oContent.IsEnabled,

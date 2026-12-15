@@ -154,6 +154,7 @@
                                                 Click="oAddPrincipal_Click"
                                                 Style="{StaticResource Crypture.GlyphButton}" Tag="&#xE710;" />
                                             <TextBox x:Name="oPrincipalName" MinHeight="28" Padding="5,3"
+                                                TextChanged="oItemChanged"
                                                 ToolTip="Enter DOMAIN\account, user@domain, or a domain SID." />
                                         </DockPanel>
                                         <WrapPanel Margin="0,6,0,6">
@@ -352,7 +353,7 @@
                         <RichTextBox x:Name="oRichItemData" AcceptsTab="True" Padding="8,8,46,8"
                             IsUndoEnabled="False" AllowDrop="False" Style="{StaticResource Crypture.SecretRichText}"
                             ToolTip="Formatting stays encrypted with this item. Copies use protected plain text."
-                            TextChanged="oRichItemChanged" AutomationProperties.Name="Rich Text Secret Content"
+                            TextChanged="oItemChanged" AutomationProperties.Name="Rich Text Secret Content"
                             VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                             <FlowDocument PagePadding="0">
                                 <Paragraph Margin="0" />

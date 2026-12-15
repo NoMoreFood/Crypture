@@ -150,10 +150,7 @@ namespace Crypture
             Utilities.EnableClipboardTimeout(oItemData);
             Utilities.EnableClipboardTimeout(oRichItemData);
             Utilities.EnableClipboardTimeout(oItemLabel);
-            oTotpPanel.SettingsChanged += (s, e) =>
-            {
-                if (!bLoading && bEditing) bHasChanges = true;
-            };
+            oTotpPanel.SettingsChanged += oItemChanged;
             oTotpPanel.ImportStateChanged += (s, e) => UpdateProtectionControls();
 
             // Sort recipient displays by the certificate name, including the templated list.
@@ -677,6 +674,7 @@ namespace Crypture
                     bPrincipals ? UserProtectionIndex : CertificateProtectionIndex;
                 oFidoCredentialId = oSavedFido?.CredentialId;
                 PrincipalList.Clear();
+                oPrincipalName.Clear();
                 if (!bPrincipals) return;
                 string sDescriptor = ThisItem.Cipher.ProtectionDescriptor;
                 foreach (ProtectionPrincipal oPrincipal in oStoredPrincipals) PrincipalList.Add(oPrincipal);
@@ -839,7 +837,7 @@ namespace Crypture
         private void oProtectionChanged(object sender, SelectionChangedEventArgs e)
         {
             UpdateProtectionControls();
-            if (!bLoading && bEditing) bHasChanges = true;
+            oItemChanged(sender, e);
         }
 
         private void oChangeFidoKey_Click(object sender, RoutedEventArgs e)
@@ -1081,12 +1079,7 @@ namespace Crypture
             bHasChanges = true;
         }
 
-        private void oItemChanged(object sender, TextChangedEventArgs e)
-        {
-            if (!bLoading && bEditing) bHasChanges = true;
-        }
-
-        private void oRichItemChanged(object sender, TextChangedEventArgs e)
+        private void oItemChanged(object sender, EventArgs e)
         {
             if (!bLoading && bEditing) bHasChanges = true;
         }
