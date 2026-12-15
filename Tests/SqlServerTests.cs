@@ -597,7 +597,7 @@ internal static partial class RegressionTests
                     oLoaded.Instances.Single(i => i.UserId == oPrimary.UserId), oCertificate)
                     .SequenceEqual(oPlainText),
                     "SQL Server round trips " + nSuite + " " + sType + " content at " + nLength + " bytes");
-                DatabaseOperations.DeleteItem(LoadItem(oItem.ItemId));
+                DatabaseOperations.DeleteItem(oLoaded);
             }
         }
     }
