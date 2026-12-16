@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string] $PreviousInstallerPath,
     [Parameter(Mandatory)][string] $InstallerPath,
     [Parameter(Mandatory)][ValidatePattern('^[A-Fa-f0-9]{64}$')][string] $ExpectedAssemblyHash,
-    [string] $ExpectedConfigPath = "$PSScriptRoot\..\Code\App.config",
+    [string] $ExpectedConfigPath,
     [string] $TestDirectory = (Join-Path ([IO.Path]::GetTempPath()) ('Crypture.Installer-' + [Guid]::NewGuid()))
 )
 
@@ -12,6 +12,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PreviousInstallerPath = (Resolve-Path -LiteralPath $PreviousInstallerPath).Path
 $InstallerPath = (Resolve-Path -LiteralPath $InstallerPath).Path
+if (-not $ExpectedConfigPath) { $ExpectedConfigPath = "$PSScriptRoot\..\Code\App.config" }
 $ExpectedConfigPath = (Resolve-Path -LiteralPath $ExpectedConfigPath).Path
 $TestDirectory = [IO.Path]::GetFullPath($TestDirectory)
 
